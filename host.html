@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우주탐사선 - 선생님 화면</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="host starfield">
+<div class="host-wrap">
+  <div class="host-top">
+    <div>
+      <div id="mode" class="mode-badge"></div>
+      <h1 class="title">🚀 우주탐사선 · 선생님 화면</h1>
+      <p class="sub">학생들은 태블릿에서 <b id="join-url"></b> 에 접속해 아래 방 번호를 입력합니다.</p>
+    </div>
+    <div class="codebox"><div class="lbl">방 번호</div><div class="code" id="code">····</div></div>
+  </div>
+
+  <div class="host-grid">
+    <div class="box">
+      <h3>참가자 <span id="pcount">0</span>명</h3>
+      <div class="plist" id="plist"></div>
+      <div id="lobby-ctrl">
+        <button class="btn full" id="start">게임 시작</button>
+        <p class="err" id="start-err"></p>
+      </div>
+      <div id="game-ctrl" class="hidden">
+        <div class="phase" id="phase"></div>
+        <div class="hint" id="phase-sub"></div>
+        <div style="margin:12px 0 4px">미션 진행도</div>
+        <div class="tbar"><div id="hbar"></div></div>
+        <div class="alive-list" id="alive"></div>
+        <label class="setrow" style="justify-content:flex-start"><input type="checkbox" id="detail"> 역할까지 보기 (화면을 TV에 띄울 때는 끄세요)</label>
+        <button class="btn gray" id="to-lobby" style="margin-top:8px">⏹ 게임 끝내고 대기실로</button>
+      </div>
+    </div>
+
+    <div class="box">
+      <h3>게임 설정</h3>
+      <label class="setrow">배신자 수 <select id="s-impostors"><option value="1">1명</option><option value="2">2명</option></select></label>
+      <label class="setrow">탈락시키기 대기시간(초) <input type="number" id="s-killCooldown" min="10" max="60" step="5"></label>
+      <label class="setrow">1인당 미션 수 <input type="number" id="s-tasks" min="2" max="8"></label>
+      <label class="setrow">토론 시간(초) <input type="number" id="s-discuss" min="15" max="180" step="5"></label>
+      <label class="setrow">투표 시간(초) <input type="number" id="s-vote" min="10" max="90" step="5"></label>
+      <label class="setrow">추방된 사람 역할 공개 <input type="checkbox" id="s-confirmEject"></label>
+      <label class="setrow">익명 투표 (누가 누구 찍었는지 숨기기) <input type="checkbox" id="s-anonymousVotes"></label>
+      <label class="setrow">최대 인원 <input type="number" id="s-maxPlayers" min="3" max="12"></label>
+      <p class="hint">설정은 대기실에서만 바꿀 수 있어요. 이 창을 닫으면 게임이 멈춥니다. 방을 두 개 열려면 이 페이지를 새 탭에서 하나 더 여세요.</p>
+    </div>
+  </div>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="js/config.js"></script>
+<script src="js/net.js"></script>
+<script src="js/common.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/host.js"></script>
+</body>
+</html>

@@ -1,0 +1,1163 @@
+/* 학생(플레이어) 화면 */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  // 로컬 테스트 모드에서는 탭마다 다른 사람이 되도록 sessionStorage 사용
+  const store = (() => { try { return Net.mode === 'local' ? sessionStorage : localStorage; } catch (e) { return null; } })();
+  const LS = {
+    get(k) { try { return store && store.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { store && store.setItem(k, v); } catch (e) { } },
+  };
+  // 한 컴퓨터에서 여러 명을 시험할 때: index.html?p=2 처럼 번호를 붙이면 다른 사람으로 접속
+  const slot = (new URLSearchParams(location.search).get('p') || '').replace(/\W/g, '');
+  const PID_KEY = 'sc_pid' + slot;
+  let pid = LS.get(PID_KEY);
+  if (!pid) { pid = 'p' + Math.random().toString(36).slice(2, 10); LS.set(PID_KEY, pid); }
+
+  $('mode').textContent = Net.mode === 'firebase' ? '● 온라인' : '● 로컬 테스트 모드';
+  if (Net.mode === 'firebase') $('mode').classList.add('online');
+  $('in-name').value = LS.get('sc_name') || '';
+  $('in-code').value = LS.get('sc_code') || '';
+
+  let code = null, base = null, joined = false;
+  let P = {}, S = null, SEC = null, POS = {};
+  let unsubs = [];
+  const me = { x: MAP.button.x, y: MAP.button.y + 120, f: 1, moving: false, walk: 0 };
+  const others = {};
+  const fakeDone = {};
+  let lastRound = null, lastMeetingId = null, wasAlive = null;
+  let splashUntil = 0;
+  let venting = null;          // 들어가 있는 환풍구 id
+  let fixing = null;           // 고치는 중인 방해 공작 {kind, part}
+  let panel = null;            // 열려 있는 정보 창: sab | cams | admin | vitals
+
+  /* ---------- 도우미 ---------- */
+  function show(id) {
+    ['screen-join', 'screen-lobby', 'game'].forEach(s => $(s).classList.toggle('hidden', s !== id));
+  }
+  function overlay(id, on) { $(id).classList.toggle('hidden', !on); }
+  function message(text) { $('msg-text').innerHTML = text; overlay('ov-msg', true); }
+  $('msg-ok').onclick = () => overlay('ov-msg', false);
+  const hexOf = id => colorHex((P[id] || {}).color);
+  const hatOf = id => (P[id] || {}).hat || '';
+  const nameOf = id => (P[id] || {}).name || '??';
+  const av = (id, size, o) => avatarCanvas(hexOf(id), size, Object.assign({ hat: hatOf(id) }, o || {}));
+  const now = () => Net.now();
+  function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
+
+  /* ---------- 방장(방을 만든 학생) ---------- */
+  let META = {}, engine = null, enginePending = false, transferTimer = null;
+  const iAmOwner = () => META.owner === pid;
+  const ownerGone = () => { const o = META.owner; return !o || !P[o] || P[o].online === false; };
+  async function syncOwner() {
+    if (!joined) return;
+    if (engine && !engine.alive) engine = null;
+    if (iAmOwner()) {
+      if (!engine && !enginePending) {
+        enginePending = true;
+        try { engine = await createEngine(base, pid, () => { renderLobby(); }); } catch (e) { console.error(e); }
+        enginePending = false;
+        renderLobby();
+      }
+    } else if (engine) { engine.destroy(); engine = null; }
+    // 학생이 만든 방에서 방장이 나가거나 연결이 끊기면, 먼저 들어온 학생이 이어받는다
+    if (META.ownerType === 'student' && ownerGone() && !transferTimer) {
+      transferTimer = setTimeout(() => {
+        transferTimer = null;
+        if (!joined || !ownerGone()) return;
+        const next = orderedIds(P).find(id => P[id].online !== false);
+        if (next === pid) Net.update(base + '/meta', { owner: pid });
+      }, 3000);
+    }
+  }
+
+  $('btn-create').onclick = async () => {
+    const err = $('join-err');
+    if (!$('in-name').value.trim()) { err.textContent = '이름을 먼저 입력해 주세요.'; return; }
+    err.textContent = '방을 만드는 중...';
+    $('btn-create').disabled = true;
+    try {
+      await Net.ready;
+      $('in-code').value = await createRoom(pid, 'student');
+      await join();
+    } catch (e) {
+      console.error(e);
+      err.textContent = '방을 만들지 못했어요. 인터넷 연결을 확인해 주세요.';
+    } finally { $('btn-create').disabled = false; }
+  };
+  $('btn-start').onclick = () => { if (engine) $('start-err').textContent = engine.start() || ''; };
+  $('btn-again').onclick = () => { if (engine) engine.toLobby(); };
+  $('btn-abort').onclick = () => { if (engine && confirm('게임을 끝내고 모두 대기실로 돌아갈까요?')) engine.toLobby(); };
+  ['impostors', 'tasks', 'discuss'].forEach(k => {
+    $('o-' + k).addEventListener('change', e => { if (engine) engine.setSettings({ [k]: Number(e.target.value) }); });
+  });
+
+  /* ---------- 참가 ---------- */
+  $('btn-join').onclick = join;
+  $('in-code').addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
+  async function join() {
+    const err = $('join-err');
+    const name = $('in-name').value.trim();
+    const c = $('in-code').value.trim();
+    if (!name) { err.textContent = '이름을 입력해 주세요.'; return; }
+    if (!/^\d{4}$/.test(c)) { err.textContent = '방 번호 4자리를 입력해 주세요.'; return; }
+    err.textContent = '접속 중...';
+    $('btn-join').disabled = true;
+    try {
+      await Net.ready;
+      const meta = await Net.get('rooms/' + c + '/meta');
+      if (!meta || meta.closed) { err.textContent = '방을 찾을 수 없어요. 번호를 확인해 주세요.'; return; }
+      const players = (await Net.get('rooms/' + c + '/players')) || {};
+      const state = (await Net.get('rooms/' + c + '/state')) || {};
+      const settings = Object.assign({}, DEFAULT_SETTINGS, (await Net.get('rooms/' + c + '/settings')) || {});
+      const existing = players[pid];
+      if (!existing) {
+        if (state.phase && state.phase !== 'lobby') { err.textContent = '이미 게임이 시작됐어요. 다음 판을 기다려 주세요.'; return; }
+        if (Object.keys(players).length >= settings.maxPlayers) { err.textContent = '방이 가득 찼어요. (최대 ' + settings.maxPlayers + '명)'; return; }
+      }
+      LS.set('sc_name', name); LS.set('sc_code', c);
+      code = c; base = 'rooms/' + c;
+      const data = { name, joinedAt: existing ? existing.joinedAt : Net.now(), online: true };
+      if (!existing && LS.get('sc_hat')) data.hat = LS.get('sc_hat');
+      await Net.update(base + '/players/' + pid, data);
+      Net.onDisconnectSet(base + '/players/' + pid + '/online', false);
+      err.textContent = '';
+      joined = true;
+      subscribe();
+      goFullscreen();
+    } catch (e) {
+      console.error(e);
+      err.textContent = '접속에 실패했어요. 인터넷 연결을 확인해 주세요.';
+    } finally {
+      $('btn-join').disabled = false;
+    }
+  }
+  function leave(msg) {
+    unsubs.forEach(f => f()); unsubs = [];
+    if (engine) { engine.destroy(); engine = null; }
+    if (transferTimer) { clearTimeout(transferTimer); transferTimer = null; }
+    META = {};
+    joined = false; S = null; SEC = null; P = {}; POS = {};
+    Object.keys(others).forEach(k => delete others[k]);
+    lastRound = null; lastMeetingId = null; wasAlive = null; venting = null;
+    Tasks.close(); closePanel();
+    ['ov-role', 'ov-dead', 'ov-meeting', 'ov-eject', 'ov-end', 'ov-map'].forEach(o => overlay(o, false));
+    show('screen-join');
+    if (msg) message(msg);
+  }
+  $('btn-leave').onclick = () => {
+    if (base && iAmOwner() && META.ownerType === 'student') {
+      const next = orderedIds(P).find(id => id !== pid && P[id].online !== false);
+      if (next) Net.update(base + '/meta', { owner: next });
+    }
+    if (base) Net.remove(base + '/players/' + pid);
+    leave();
+  };
+
+  function goFullscreen() {
+    const d = document.documentElement;
+    try {
+      const p = d.requestFullscreen && d.requestFullscreen({ navigationUI: 'hide' });
+      if (p && p.then) p.then(() => { try { screen.orientation.lock('landscape').catch(() => { }); } catch (e) { } }).catch(() => { });
+    } catch (e) { }
+    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => { }); } catch (e) { }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && joined) {
+      try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => { }); } catch (e) { }
+      Net.update(base + '/players/' + pid, { online: true });
+    }
+  });
+
+  function subscribe() {
+    unsubs.push(Net.on(base + '/players', v => {
+      P = v || {};
+      if (joined && !P[pid]) { leave('방장이 방에서 내보냈어요.'); return; }
+      syncOwner();
+      renderLobby();
+    }));
+    unsubs.push(Net.on(base + '/secret/' + pid, v => { SEC = v; renderTaskList(); }));
+    unsubs.push(Net.on(base + '/pos', v => {
+      POS = v || {};
+      for (const id in POS) {
+        if (id === pid) continue;
+        const p = POS[id];
+        let o = others[id];
+        if (!o) o = others[id] = { x: p.x, y: p.y, walk: 0 };
+        o.tx = p.x; o.ty = p.y; o.f = p.f; o.m = p.m; o.v = p.v || null;
+      }
+      for (const id in others) if (!POS[id]) delete others[id];
+    }));
+    unsubs.push(Net.on(base + '/meta', v => {
+      const wasClosed = META.closed;
+      META = v || {};
+      if (META.closed && !wasClosed && joined && META.ownerType !== 'student') message('선생님 화면이 닫혔어요.<br>선생님이 다시 열 때까지 기다려 주세요.');
+      syncOwner();
+      renderLobby();
+      $('btn-abort').classList.toggle('hidden', !iAmOwner());
+    }));
+    unsubs.push(Net.on(base + '/state', v => { S = v || { phase: 'lobby' }; onState(); }));
+  }
+
+  /* ---------- 상태 변화 처리 ---------- */
+  function inGame() { return !!(S && S.alive && pid in S.alive); }
+  function amAlive() { return !!(S && S.alive && S.alive[pid]); }
+  function isImp() { return !!(SEC && SEC.role === 'impostor'); }
+  function commsDown() { return !!(S && S.sab && S.sab.kind === 'comms'); }
+
+  function onState() {
+    const ph = S.phase;
+    if (ph === 'lobby' || !inGame()) {
+      Tasks.close(); closePanel(); venting = null;
+      ['ov-role', 'ov-dead', 'ov-meeting', 'ov-eject', 'ov-end'].forEach(o => overlay(o, false));
+      show('screen-lobby');
+      lastRound = S.round; wasAlive = null;
+      renderLobby();
+      return;
+    }
+    show('game');
+    resize();
+    // 새 게임 시작
+    if (S.round !== lastRound) {
+      lastRound = S.round;
+      lastMeetingId = null;
+      Object.keys(fakeDone).forEach(k => delete fakeDone[k]);
+      wasAlive = true; venting = null;
+      placeAtSpawn();
+      if (ph === 'playing' && Net.now() - (S.startedAt || 0) < 8000) showRole();
+    }
+    // 내가 탈락함
+    const alive = amAlive();
+    if (wasAlive && !alive && ph === 'playing') {
+      Tasks.close(); closePanel(); venting = null;
+      const killer = S.killedBy && S.killedBy[pid];
+      const by = $('dead-by');
+      by.innerHTML = '';
+      if (killer) {
+        by.appendChild(av(killer, 110));
+        by.appendChild(el('p', 'mid', '<b style="color:var(--imp)">' + escapeHtml(nameOf(killer)) + '</b>에게 당했어요!'));
+      }
+      overlay('ov-dead', true);
+      setTimeout(() => overlay('ov-dead', false), 4000);
+    }
+    wasAlive = alive;
+
+    // 고치던 방해 공작이 끝났으면 창 닫기
+    if (fixing) {
+      const s = S.sab;
+      if (!s || s.kind !== fixing.kind || (s.kind === 'oxygen' && s.fixed && s.fixed[fixing.part])) { Tasks.close(); fixing = null; }
+    }
+
+    if (ph === 'meeting' && S.meeting) {
+      if (S.meeting.id !== lastMeetingId) {
+        lastMeetingId = S.meeting.id;
+        Tasks.close(); closePanel(); fixing = null; venting = null;
+        overlay('ov-map', false);
+        overlay('ov-dead', false);
+        placeAtSpawn();
+        selVote = null;
+      }
+      overlay('ov-meeting', true);
+      renderMeeting();
+    } else overlay('ov-meeting', false);
+
+    if (ph === 'ejecting' && S.eject) { overlay('ov-eject', true); renderEject(); } else overlay('ov-eject', false);
+    if (ph === 'ended') { Tasks.close(); closePanel(); overlay('ov-end', true); renderEnd(); } else overlay('ov-end', false);
+
+    renderTaskList();
+  }
+
+  function placeAtSpawn() {
+    const ids = orderedIds(P, Object.keys(S.alive || {}));
+    const i = Math.max(0, ids.indexOf(pid));
+    const p = spawnSlot(i, ids.length);
+    me.x = p.x; me.y = p.y;
+    sendPos(true);
+  }
+
+  function showRole() {
+    if (!SEC) { setTimeout(showRole, 200); return; }
+    const box = $('role-box');
+    box.innerHTML = '';
+    const imp = isImp();
+    box.appendChild(el('p', 'big ' + (imp ? 'role-imp' : 'role-crew'), imp ? '당신은 배신자입니다' : '당신은 크루원입니다'));
+    box.appendChild(av(pid, 150));
+    if (imp) {
+      const partners = (SEC.partners || []).map(nameOf);
+      box.appendChild(el('p', 'mid', '들키지 않게 크루원을 탈락시키세요!<br>⚡방해 공작과 🕳환풍구를 쓸 수 있어요.' +
+        (partners.length ? '<br><b style="color:var(--imp)">함께하는 배신자: ' + partners.map(escapeHtml).join(', ') + '</b>' : '')));
+    } else {
+      box.appendChild(el('p', 'mid', '미션을 모두 완료하고,<br>우리 중에 숨은 배신자를 찾아내세요!<br>배신자는 ' + (S.impCount || 1) + '명입니다.'));
+    }
+    overlay('ov-role', true);
+    splashUntil = performance.now() + 4000;
+    setTimeout(() => overlay('ov-role', false), 4000);
+  }
+
+  /* ---------- 대기실 ---------- */
+  function renderLobby() {
+    if (!joined) return;
+    $('lb-code').textContent = code;
+    const ids = orderedIds(P);
+    $('lb-count').textContent = ids.length;
+    const owner = iAmOwner();
+    $('lb-wait').textContent = owner
+      ? '👑 내가 방장이에요! 친구들에게 방 번호를 알려 주세요. ' + GAME.MIN_PLAYERS + '명 이상 모이면 시작할 수 있어요.'
+      : (META.ownerType === 'student'
+        ? '👑 방장 ' + ((P[META.owner] || {}).name || '') + '이(가) 게임을 시작할 때까지 기다려 주세요.'
+        : '선생님이 게임을 시작할 때까지 기다려 주세요.');
+    $('owner-ctrl').classList.toggle('hidden', !owner || !engine);
+    if (owner && engine) {
+      const s = engine.settings;
+      ['impostors', 'tasks', 'discuss'].forEach(k => { const e = $('o-' + k); if (document.activeElement !== e) e.value = String(s[k]); });
+      $('btn-start').disabled = ids.filter(id => P[id].online !== false).length < GAME.MIN_PLAYERS;
+    }
+    const list = $('lb-list');
+    list.innerHTML = '';
+    ids.forEach(id => {
+      const p = P[id];
+      const c = el('div', 'pcard' + (id === pid ? ' me' : '') + (p.online === false ? ' off' : ''));
+      c.appendChild(av(id, 72));
+      const nm = el('div', 'nm'); nm.textContent = p.name + (id === pid ? ' (나)' : '');
+      c.appendChild(nm);
+      if (id === META.owner) c.appendChild(el('span', 'crown', '👑'));
+      if (owner && engine && id !== pid) {
+        const k = el('button', 'kick', '✕');
+        k.onclick = () => { if (confirm(p.name + '을(를) 방에서 내보낼까요?')) engine.kick(id); };
+        c.appendChild(k);
+      }
+      list.appendChild(c);
+    });
+    // 모자 고르기
+    const row = $('hat-row');
+    const mine = hatOf(pid);
+    if (row.dataset.sig !== (P[pid] || {}).color + '|' + mine) {
+      row.dataset.sig = (P[pid] || {}).color + '|' + mine;
+      row.innerHTML = '';
+      HATS.forEach(hat => {
+        const b = el('button', 'hatbtn' + (hat.id === mine ? ' sel' : ''));
+        b.title = hat.name;
+        b.appendChild(avatarCanvas(hexOf(pid), 56, { hat: hat.id }));
+        b.onclick = () => { LS.set('sc_hat', hat.id); Net.update(base + '/players/' + pid, { hat: hat.id || null }); };
+        row.appendChild(b);
+      });
+    }
+  }
+
+  /* ---------- 미션 목록 ---------- */
+  function myDone(sid) {
+    if (isImp()) return !!fakeDone[sid];
+    return !!(S && S.done && S.done[pid] && S.done[pid][sid]);
+  }
+  let nearStation = null;
+  function renderTaskList() {
+    if (!SEC || !S || !inGame()) return;
+    const imp = isImp();
+    $('role-chip').textContent = imp ? '🔪 배신자' : '🧑‍🚀 크루원';
+    $('role-chip').className = imp ? 'imp' : 'crew';
+    const ul = $('tl');
+    ul.innerHTML = '';
+    if (commsDown() && !imp) {
+      $('tl-title').textContent = '📡 통신 장애';
+      ul.appendChild(el('li', '', '미션 목록을 볼 수 없어요'));
+      $('tbar').style.width = '0%';
+    } else {
+      $('tl-title').textContent = imp ? '🎭 가짜 미션 (하는 척만!)' : '내 미션';
+      (SEC.tasks || []).forEach(sid => {
+        const s = stationById(sid);
+        if (!s) return;
+        const li = el('li');
+        li.textContent = (myDone(sid) ? '✔ ' : '• ') + roomName(s.room) + ': ' + s.name;
+        if (myDone(sid)) li.className = 'done';
+        else if (nearStation && nearStation.id === sid) li.className = 'near';
+        ul.appendChild(li);
+      });
+      $('tbar').style.width = (S.taskTotal ? S.taskDone / S.taskTotal * 100 : 0) + '%';
+    }
+    $('btn-kill').classList.toggle('hidden', !imp || !amAlive());
+    $('btn-sab').classList.toggle('hidden', !imp);
+    $('ghost-banner').classList.toggle('hidden', amAlive());
+  }
+
+  /* ---------- 행동 ---------- */
+  function act(type, data) {
+    if (!base) return;
+    Net.push(base + '/actions', Object.assign({ pid, type, t: Net.now() }, data || {}));
+  }
+  let near = {};
+  function canAct() { return S && S.phase === 'playing' && !Tasks.isOpen() && !panel && performance.now() > splashUntil; }
+
+  $('btn-use').onclick = () => {
+    if (!canAct() || venting) return;
+    if (near.button) {
+      if (near.buttonWait > 0) return;
+      if (confirm('긴급 회의를 열까요? (한 게임에 한 번만 쓸 수 있어요)')) act('emergency');
+      return;
+    }
+    if (near.fix) { openFix(near.fix); return; }
+    if (near.console) { openPanel(near.console.id); return; }
+    const s = near.station;
+    if (!s) return;
+    const imp = isImp();
+    Tasks.open(s.type, s.name, () => {
+      if (imp) { fakeDone[s.id] = true; renderTaskList(); }
+      else act('task', { station: s.id });
+    }, { fake: imp });
+    stopJoy();
+  };
+  $('btn-report').onclick = () => { if (canAct() && near.body) act('report', { body: near.body }); };
+  $('btn-kill').onclick = () => {
+    if (!canAct() || !near.target || venting) return;
+    if (((S.cooldown || {})[pid] || 0) > Net.now()) return;
+    const t = others[near.target];
+    act('kill', { target: near.target });
+    if (t) { me.x = t.x; me.y = t.y; sendPos(true); } // 탈락시킨 자리로 순간 이동
+  };
+  $('btn-sab').onclick = () => { if (S && S.phase === 'playing' && !Tasks.isOpen()) openPanel('sab'); };
+  $('btn-vent').onclick = () => {
+    if (!canAct() || !near.vent) return;
+    venting = near.vent.id;
+    me.x = near.vent.x; me.y = near.vent.y;
+    sendPos(true); stopJoy(); renderVentUI();
+  };
+  $('btn-map').onclick = () => { drawMinimap(); overlay('ov-map', true); };
+  $('ov-map').onclick = () => overlay('ov-map', false);
+
+  function renderVentUI() {
+    const ui = $('vent-ui');
+    ui.classList.toggle('hidden', !venting);
+    if (!venting) return;
+    const v = MAP.vents.find(x => x.id === venting);
+    const box = $('vent-links');
+    box.innerHTML = '';
+    v.links.forEach(lid => {
+      const l = MAP.vents.find(x => x.id === lid);
+      const b = el('button', 'btn', '➡ ' + roomName(l.room));
+      b.onclick = () => { venting = l.id; me.x = l.x; me.y = l.y; sendPos(true); renderVentUI(); };
+      box.appendChild(b);
+    });
+    const out = el('button', 'btn green', '⬆ 나가기');
+    out.onclick = () => { venting = null; sendPos(true); renderVentUI(); };
+    box.appendChild(out);
+  }
+
+  /* ---------- 방해 공작 고치기 ---------- */
+  function openFix(f) {
+    fixing = { kind: f.id, part: f.part };
+    const clear = () => { fixing = null; };
+    if (f.id === 'lights') Tasks.open('switches', f.name, () => { act('fix', { kind: 'lights' }); clear(); });
+    else if (f.id === 'comms') Tasks.open('dial', f.name, () => { act('fix', { kind: 'comms' }); clear(); });
+    else if (f.id === 'oxygen') Tasks.open('code', f.name + ' (' + roomName(f.room) + ')', () => { act('fix', { kind: 'oxygen', part: f.part }); clear(); }, { code: OXYGEN_CODE });
+    else if (f.id === 'reactor') {
+      const other = f.part === 'a' ? 'b' : 'a';
+      Tasks.open('scanner', f.name, null, {
+        onHold: on => act('hold', { part: f.part, on }),
+        status: () => {
+          const h = S && S.sab && S.sab.holds && S.sab.holds[other];
+          return (h && now() - h.t < 1500) ? '반대쪽 스캐너: ✅ ' + nameOf(h.pid) + '이(가) 누르는 중!' : '반대쪽 스캐너: 아무도 누르고 있지 않아요...';
+        },
+      });
+    }
+    stopJoy();
+  }
+
+  /* ---------- 정보 창 ---------- */
+  $('panel-close').onclick = closePanel;
+  function closePanel() { panel = null; overlay('ov-panel', false); }
+  function openPanel(kind) {
+    panel = kind;
+    stopJoy();
+    $('panel-title').textContent = { sab: '⚡ 방해 공작', cams: '📹 보안 카메라', admin: '🗺 승무원 위치판', vitals: '💓 생체 신호' }[kind];
+    const body = $('panel-body');
+    body.innerHTML = '';
+    if (kind === 'cams') {
+      const g = el('div', 'cam-grid');
+      MAP.cameras.forEach((c, i) => {
+        const f = el('figure');
+        const cv2 = document.createElement('canvas'); cv2.width = 480; cv2.height = 320; cv2.id = 'cam' + i;
+        f.appendChild(cv2); f.appendChild(el('figcaption', '', escapeHtml(c.name)));
+        g.appendChild(f);
+      });
+      body.appendChild(g);
+    } else if (kind === 'admin') {
+      const cv2 = document.createElement('canvas'); cv2.id = 'admin-cv'; cv2.style.width = '100%'; cv2.style.borderRadius = '12px';
+      cv2.width = 960; cv2.height = 640;
+      body.appendChild(cv2);
+    }
+    overlay('ov-panel', true);
+    refreshPanel();
+  }
+  function refreshPanel() {
+    if (!panel || !S) return;
+    if (S.phase !== 'playing') { closePanel(); return; }
+    const body = $('panel-body');
+    const t = now();
+    if (panel === 'sab') {
+      body.innerHTML = '';
+      const ready = Math.ceil(((S.sabReady || 0) - t) / 1000);
+      body.appendChild(el('p', 'hint', S.sab ? '지금 방해 공작이 진행 중이에요.' : (ready > 0 ? '다음 방해 공작까지 ' + ready + '초' : '하나를 골라 방해하세요!')));
+      const g = el('div', 'sab-grid');
+      Object.keys(SABOTAGE).forEach(k => {
+        const info = SABOTAGE[k];
+        const b = el('button', 'btn', info.icon + ' ' + info.name + '<small>' + (info.critical ? '⏱ ' + SAB_CRITICAL_SEC + '초 안에 못 고치면 배신자 승리' : '크루원을 불편하게 해요') + '</small>');
+        b.disabled = !!S.sab || ready > 0;
+        b.onclick = () => { act('sabotage', { kind: k }); closePanel(); };
+        g.appendChild(b);
+      });
+      body.appendChild(g);
+      body.appendChild(el('h3', '', '🚪 문 잠그기 (' + DOOR_CLOSE_SEC + '초)'));
+      const dg = el('div', 'door-grid');
+      MAP.rooms.forEach(r => {
+        const left = Math.ceil(((((S.doorReady || {})[r.id]) || 0) - t) / 1000);
+        const b = el('button', 'btn', '🚪 ' + r.name + (left > 0 ? ' (' + left + ')' : ''));
+        b.disabled = left > 0;
+        b.onclick = () => { act('sabotage', { kind: 'doors', room: r.id }); };
+        dg.appendChild(b);
+      });
+      body.appendChild(dg);
+    } else if (panel === 'vitals') {
+      body.innerHTML = '';
+      if (commsDown()) { body.appendChild(el('p', 'mid', '📡 통신 장애로 볼 수 없어요')); return; }
+      const g = el('div', 'vitals');
+      orderedIds(P, Object.keys(S.alive || {})).forEach(id => {
+        const d = el('div');
+        d.appendChild(av(id, 40));
+        d.appendChild(el('span', '', escapeHtml(nameOf(id))));
+        const off = P[id] && P[id].online === false;
+        const st = S.alive[id] ? (off ? ['off', '연결 끊김'] : ['ok', '정상']) : ['dead', '탈락'];
+        d.appendChild(el('span', 'st ' + st[0], st[1]));
+        g.appendChild(d);
+      });
+      body.appendChild(g);
+    }
+  }
+  function drawCams() {
+    const closed = closedDoors(S, now());
+    MAP.cameras.forEach((c, i) => {
+      const cv2 = $('cam' + i);
+      if (!cv2) return;
+      const g = cv2.getContext('2d');
+      if (commsDown()) {
+        for (let k = 0; k < 400; k++) { const v = Math.random() * 255 | 0; g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; g.fillRect(Math.random() * 480, Math.random() * 320, 8, 8); }
+        g.fillStyle = '#000a'; g.fillRect(140, 135, 200, 50);
+        g.fillStyle = '#fff'; g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.fillText('신호 없음', 240, 168);
+        return;
+      }
+      const vw = 600, vh = 400, sx = c.x - vw / 2, sy = c.y - vh / 2, k = 480 / vw;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.fillStyle = '#000'; g.fillRect(0, 0, 480, 320);
+      g.drawImage(mapCv, sx, sy, vw, vh, 0, 0, 480, 320);
+      g.setTransform(k, 0, 0, k, -sx * k, -sy * k);
+      drawDoors(g, closed);
+      if (S.bodies) for (const id in S.bodies) drawBody(g, S.bodies[id].x, S.bodies[id].y, hexOf(id));
+      const list = [];
+      for (const id in others) {
+        const o = others[id];
+        if (!S.alive[id] || o.v) continue;
+        list.push({ id, x: o.x, y: o.y, f: o.f, walk: o.walk, moving: !!o.m });
+      }
+      if (amAlive() && !venting) list.push({ id: pid, x: me.x, y: me.y, f: me.f, walk: me.walk, moving: me.moving });
+      list.sort((a, b) => a.y - b.y).forEach(p => drawCrew(g, p.x, p.y, hexOf(p.id), { facing: p.f, walk: p.walk, moving: p.moving, hat: hatOf(p.id) }));
+      g.setTransform(1, 0, 0, 1, 0, 0);
+    });
+  }
+  function drawAdmin() {
+    const cv2 = $('admin-cv');
+    if (!cv2) return;
+    const g = cv2.getContext('2d');
+    const k = 960 / MAP.w * 1.0, ky = 640 / MAP.h;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#0b1226'; g.fillRect(0, 0, 960, 640);
+    if (commsDown()) { g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.fillText('📡 통신 장애로 볼 수 없어요', 480, 320); return; }
+    g.setTransform(k, 0, 0, ky, 0, 0);
+    g.fillStyle = '#2a3552';
+    MAP.walk.forEach(r => g.fillRect(r.x, r.y, r.w, r.h));
+    const count = {};
+    const add = (x, y) => { const r = roomAt(x, y); if (r) count[r.id] = (count[r.id] || 0) + 1; };
+    for (const id in others) if (S.alive[id] && !others[id].v) add(others[id].x, others[id].y);
+    if (amAlive() && !venting) add(me.x, me.y);
+    if (S.bodies) for (const id in S.bodies) add(S.bodies[id].x, S.bodies[id].y);
+    MAP.rooms.forEach(r => {
+      g.fillStyle = '#fff'; g.font = 'bold 44px sans-serif'; g.textAlign = 'center';
+      g.fillText(r.name, r.x + r.w / 2, r.y + 60);
+      const n = count[r.id] || 0;
+      for (let i = 0; i < n; i++) {
+        g.fillStyle = '#b0bec5';
+        g.beginPath(); g.arc(r.x + r.w / 2 - (n - 1) * 30 + i * 60, r.y + r.h / 2 + 30, 22, 0, Math.PI * 2); g.fill();
+      }
+    });
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  function updateNear() {
+    if (!S || S.phase !== 'playing' || !inGame()) return;
+    const alive = amAlive();
+    const t = now();
+    const closed = closedDoors(S, t);
+    near = { button: false, station: null, body: null, target: null, fix: null, console: null, vent: null };
+    if (alive && dist(me, MAP.button) < GAME.BUTTON_RANGE && !(S.emergencyUsed && S.emergencyUsed[pid])) {
+      near.button = true;
+      const crit = S.sab && SABOTAGE[S.sab.kind].critical;
+      near.buttonWait = crit ? 999 : Math.ceil(((S.buttonReady || 0) - t) / 1000);
+    }
+    if (alive && S.sab) {
+      MAP.fixes.forEach(f => {
+        if (f.id !== S.sab.kind) return;
+        if (f.id === 'oxygen' && S.sab.fixed && S.sab.fixed[f.part]) return;
+        if (dist(me, f) < GAME.USE_RANGE + 10) near.fix = f;
+      });
+    }
+    if (alive || !isImp()) {
+      MAP.consoles.forEach(c => { if (dist(me, c) < GAME.USE_RANGE) near.console = c; });
+    }
+    if (SEC) {
+      let best = GAME.USE_RANGE;
+      (SEC.tasks || []).forEach(sid => {
+        const s = stationById(sid);
+        if (!s || myDone(sid)) return;
+        const d = dist(me, s);
+        if (d < best) { best = d; near.station = s; }
+      });
+    }
+    if (alive && S.bodies) {
+      let best = GAME.REPORT_RANGE;
+      for (const id in S.bodies) { const d = dist(me, S.bodies[id]); if (d < best && lineOfSight(me, S.bodies[id], closed)) { best = d; near.body = id; } }
+    }
+    if (alive && isImp() && !venting) {
+      let best = GAME.KILL_RANGE;
+      const partners = SEC.partners || [];
+      for (const id in others) {
+        const o = others[id];
+        if (!S.alive[id] || partners.includes(id) || o.v) continue;
+        const d = dist(me, o);
+        if (d < best && lineOfSight(me, o, closed)) { best = d; near.target = id; }
+      }
+      MAP.vents.forEach(v => { if (dist(me, v) < 75) near.vent = v; });
+    }
+    const prevStation = nearStation;
+    nearStation = near.station;
+    if ((prevStation && prevStation.id) !== (nearStation && nearStation.id)) renderTaskList();
+
+    // 버튼 상태
+    let ic = '✋', lbl = '미션', can = !!near.station;
+    if (near.button) { ic = '🚨'; lbl = near.buttonWait > 0 ? (near.buttonWait >= 999 ? '고장 수리 먼저' : '긴급 (' + near.buttonWait + ')') : '긴급 회의'; can = near.buttonWait <= 0; }
+    else if (near.fix) { ic = '🔧'; lbl = '고치기'; can = true; }
+    else if (near.station) { ic = '✋'; lbl = '미션'; can = true; }
+    else if (near.console) { ic = near.console.id === 'cams' ? '📹' : near.console.id === 'admin' ? '🗺' : '💓'; lbl = near.console.name; can = true; }
+    $('use-ic').textContent = ic; $('use-lbl').textContent = lbl;
+    $('btn-use').disabled = !can || !!venting;
+    $('btn-report').disabled = !near.body;
+    $('btn-report').classList.toggle('hidden', !alive);
+    if (isImp()) {
+      const left = Math.ceil((((S.cooldown || {})[pid] || 0) - t) / 1000);
+      const cd = $('kill-cd');
+      cd.classList.toggle('hidden', left <= 0 || !alive);
+      cd.textContent = left > 0 ? left : '';
+      $('btn-kill').disabled = !alive || left > 0 || !near.target;
+      $('btn-kill').classList.toggle('hidden', !alive);
+      const sl = Math.ceil(((S.sabReady || 0) - t) / 1000);
+      $('sab-cd').classList.toggle('hidden', !(sl > 0) || !!S.sab);
+      $('sab-cd').textContent = sl > 0 ? sl : '';
+      $('btn-vent').classList.toggle('hidden', !alive || !!venting);
+      $('btn-vent').disabled = !near.vent;
+    } else {
+      $('btn-vent').classList.add('hidden');
+    }
+    renderSabAlert();
+    if (panel && panel !== 'cams' && panel !== 'admin' && ++panelTick % 5 === 0) refreshPanel();
+  }
+  let panelTick = 0;
+
+  function renderSabAlert() {
+    const a = $('sab-alert');
+    const s = S && S.phase === 'playing' && S.sab;
+    a.classList.toggle('hidden', !s);
+    if (!s) return;
+    const info = SABOTAGE[s.kind];
+    let txt = info.icon + ' ' + info.alert;
+    if (s.deadline) txt += ' · ⏱ ' + Math.max(0, Math.ceil((s.deadline - now()) / 1000)) + '초';
+    if (s.kind === 'oxygen') txt += ' (' + Object.keys(s.fixed || {}).length + '/2)';
+    a.textContent = txt;
+    a.classList.toggle('calm', !info.critical);
+  }
+
+  /* ---------- 회의 ---------- */
+  let selVote = null;
+  $('btn-skip').onclick = () => { if (canVote()) { act('vote', { target: 'skip' }); selVote = 'skip'; renderMeeting(); } };
+  $('btn-vote').onclick = () => { if (canVote() && selVote && selVote !== 'skip') act('vote', { target: selVote }); };
+  function canVote() {
+    return S && S.phase === 'meeting' && S.meeting && amAlive() && Net.now() >= S.meeting.discussEnd && !(S.votes && S.votes[pid]);
+  }
+  function renderMeeting() {
+    if (!S || !S.meeting) return;
+    const m = S.meeting;
+    const caller = nameOf(m.caller);
+    $('mt-title').textContent = m.type === 'report'
+      ? '📢 ' + caller + '님이 탈락한 ' + nameOf(m.body) + '님을 발견했어요!'
+      : '🚨 ' + caller + '님이 긴급 회의를 열었어요!';
+    const grid = $('mt-grid');
+    grid.innerHTML = '';
+    const ids = orderedIds(P, Object.keys(S.alive || {}));
+    const votes = S.votes || {};
+    const myVote = votes[pid];
+    ids.forEach(id => {
+      const dead = !S.alive[id];
+      const c = el('button', 'vcard' + (dead ? ' dead' : '') + ((selVote === id || myVote === id) ? ' sel' : ''));
+      c.appendChild(av(id, 56, { dead }));
+      const info = el('div');
+      const nm = el('div', 'nm'); nm.textContent = nameOf(id) + (id === pid ? ' (나)' : '');
+      const tag = el('div', 'tag');
+      tag.textContent = dead ? '탈락' : (id === m.caller ? '회의 소집' : '');
+      if (!dead && isImp() && (SEC.partners || []).includes(id)) { tag.textContent += ' 🔪동료'; tag.style.color = 'var(--imp)'; }
+      info.appendChild(nm); info.appendChild(tag);
+      c.appendChild(info);
+      if (votes[id]) c.appendChild(el('span', 'voted', '투표 완료'));
+      c.onclick = () => { if (dead || !canVote()) return; selVote = id; renderMeeting(); };
+      grid.appendChild(c);
+    });
+    updateMeetingTimer();
+  }
+  let lastVotingState = null;
+  function updateMeetingTimer() {
+    if (!S || S.phase !== 'meeting' || !S.meeting) return;
+    const m = S.meeting, t = Net.now();
+    const voting = t >= m.discussEnd;
+    const left = Math.max(0, Math.ceil(((voting ? m.voteEnd : m.discussEnd) - t) / 1000));
+    const e = $('mt-timer');
+    e.textContent = (voting ? '🗳 투표 ' : '💬 토론 ') + left + '초';
+    e.classList.toggle('vote', voting);
+    const voted = !!(S.votes && S.votes[pid]);
+    let msg;
+    if (!amAlive()) msg = '👻 유령은 투표할 수 없고, 말해도 안 돼요.';
+    else if (!voting) msg = '지금은 토론 시간! 얼굴을 보고 말로 이야기하세요. 투표는 잠시 후에 열려요.';
+    else if (voted) msg = '투표를 마쳤어요. 다른 친구들을 기다려 주세요.';
+    else msg = '의심되는 친구를 누른 뒤 [투표하기], 모르겠으면 [건너뛰기]';
+    $('mt-msg').textContent = msg;
+    const can = canVote();
+    $('btn-skip').disabled = !can;
+    $('btn-vote').disabled = !can || !selVote || selVote === 'skip';
+    if (voting !== lastVotingState) { lastVotingState = voting; renderMeeting(); }
+  }
+
+  function renderEject() {
+    const e = S.eject;
+    const box = $('eject-box');
+    box.innerHTML = '';
+    if (e.target) {
+      const nm = nameOf(e.target);
+      box.appendChild(av(e.target, 140, { dead: true }));
+      box.appendChild(el('p', 'big', escapeHtml(nm) + '님이 우주로 추방되었어요'));
+      if (e.wasImpostor !== undefined && e.wasImpostor !== null) {
+        box.appendChild(el('p', 'mid', e.wasImpostor
+          ? '<b class="role-imp">' + escapeHtml(nm) + '님은 배신자였어요!</b>'
+          : '<b class="role-crew">' + escapeHtml(nm) + '님은 배신자가 아니었어요...</b>'));
+      }
+    } else {
+      box.appendChild(el('p', 'big', '아무도 추방되지 않았어요'));
+      box.appendChild(el('p', 'mid', escapeHtml(e.reason || '')));
+    }
+    if (e.votes) {
+      const by = {};
+      for (const v in e.votes) {
+        const t = e.votes[v];
+        if (!by[t]) by[t] = [];
+        by[t].push(nameOf(v));
+      }
+      Object.keys(by).forEach(t => {
+        box.appendChild(el('p', 'vote-who', (t === 'skip' ? '건너뛰기' : escapeHtml(nameOf(t))) + ' ← ' + by[t].map(escapeHtml).join(', ')));
+      });
+    } else {
+      const parts = Object.keys(e.counts || {}).map(id => escapeHtml(nameOf(id)) + ' ' + e.counts[id] + '표');
+      parts.push('건너뛰기 ' + (e.skip || 0) + '표');
+      box.appendChild(el('p', 'mid', parts.join(' · ')));
+    }
+  }
+
+  function renderEnd() {
+    const box = $('end-box');
+    box.innerHTML = '';
+    const crewWin = S.winner === 'crew';
+    const myWin = (S.winner === 'impostor') === isImp();
+    box.appendChild(el('p', 'big ' + (crewWin ? 'role-crew' : 'role-imp'), crewWin ? '🎉 크루원 승리!' : '🔪 배신자 승리!'));
+    box.appendChild(el('p', 'mid', escapeHtml(S.reason || '') + '<br><b style="color:var(--text)">' + (myWin ? '우리 팀이 이겼어요! 🥳' : '아쉽게 졌어요. 다음엔 꼭!') + '</b>'));
+    const rv = el('div', 'reveal');
+    orderedIds(P, Object.keys(S.reveal || {})).forEach(id => {
+      const imp = S.reveal[id] === 'impostor';
+      const c = el('div', 'pcard' + (imp ? ' imp' : ''));
+      c.appendChild(av(id, 70));
+      const nm = el('div', 'nm'); nm.textContent = nameOf(id);
+      c.appendChild(nm);
+      c.appendChild(el('div', imp ? 'role-imp' : 'role-crew', imp ? '🔪 배신자' : '크루원'));
+      rv.appendChild(c);
+    });
+    box.appendChild(rv);
+    const owner = iAmOwner() && !!engine;
+    $('btn-again').classList.toggle('hidden', !owner);
+    $('end-wait').classList.toggle('hidden', owner);
+    $('end-wait').textContent = (META.ownerType === 'student' ? '방장이' : '선생님이') + ' 다음 판을 준비하고 있어요...';
+  }
+
+  /* ---------- 입력: 조이스틱 + 키보드 ---------- */
+  const joy = { id: null, ox: 0, oy: 0, dx: 0, dy: 0 };
+  const keys = {};
+  $('game').addEventListener('pointerdown', e => {
+    if (e.target !== $('cv')) return;
+    if (joy.id !== null) return;
+    if (e.clientX > window.innerWidth * 0.6) return;
+    joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.dx = 0; joy.dy = 0;
+    const j = $('joy'); j.style.left = joy.ox + 'px'; j.style.top = joy.oy + 'px'; j.classList.remove('hidden');
+    $('joy-knob').style.transform = 'translate(-50%,-50%)';
+  });
+  window.addEventListener('pointermove', e => {
+    if (e.pointerId !== joy.id) return;
+    let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy;
+    const len = Math.hypot(dx, dy), max = 60;
+    if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+    joy.dx = dx / max; joy.dy = dy / max;
+    $('joy-knob').style.transform = 'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px))';
+  });
+  const endJoy = e => { if (e.pointerId === joy.id) stopJoy(); };
+  window.addEventListener('pointerup', endJoy);
+  window.addEventListener('pointercancel', endJoy);
+  function stopJoy() { joy.id = null; joy.dx = 0; joy.dy = 0; $('joy').classList.add('hidden'); }
+  window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; });
+  window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; stopJoy(); });
+  document.addEventListener('contextmenu', e => e.preventDefault());
+
+  /* ---------- 이동 / 위치 전송 ---------- */
+  let lastSend = 0, lastSent = '';
+  function sendPos(force) {
+    if (!base) return;
+    const t = performance.now();
+    const data = { x: Math.round(me.x), y: Math.round(me.y), f: me.f, m: me.moving ? 1 : 0 };
+    if (venting) data.v = venting;
+    const s = JSON.stringify(data);
+    if (!force && (t - lastSend < 100 || (s === lastSent && t - lastSend < 2000))) return;
+    lastSend = t; lastSent = s;
+    Net.set(base + '/pos/' + pid, data);
+  }
+  function update(dt) {
+    let vx = joy.dx, vy = joy.dy;
+    if (keys['arrowleft'] || keys['a']) vx -= 1;
+    if (keys['arrowright'] || keys['d']) vx += 1;
+    if (keys['arrowup'] || keys['w']) vy -= 1;
+    if (keys['arrowdown'] || keys['s']) vy += 1;
+    const len = Math.hypot(vx, vy);
+    if (len > 1) { vx /= len; vy /= len; }
+    const canMove = S && S.phase === 'playing' && inGame() && !Tasks.isOpen() && !panel && !venting && performance.now() > splashUntil;
+    me.moving = false;
+    if (canMove && len > 0.15) {
+      const sp = GAME.SPEED * dt;
+      const ghost = !amAlive();
+      const nx = me.x + vx * sp, ny = me.y + vy * sp;
+      if (ghost) {
+        me.x = Math.max(30, Math.min(MAP.w - 30, nx));
+        me.y = Math.max(30, Math.min(MAP.h - 30, ny));
+      } else {
+        const closed = closedDoors(S, now());
+        if (canStand(nx, me.y, closed)) me.x = nx;
+        if (canStand(me.x, ny, closed)) me.y = ny;
+      }
+      if (Math.abs(vx) > 0.1) me.f = vx < 0 ? -1 : 1;
+      me.moving = true;
+      me.walk += dt * 14;
+    }
+    if (S && S.phase === 'playing') sendPos(false);
+    for (const id in others) {
+      const o = others[id];
+      if (o.tx === undefined) continue;
+      const d = Math.hypot(o.tx - o.x, o.ty - o.y);
+      if (d > 400) { o.x = o.tx; o.y = o.ty; }
+      else { const k = Math.min(1, dt * 12); o.x += (o.tx - o.x) * k; o.y += (o.ty - o.y) * k; }
+      if (o.m) o.walk = (o.walk || 0) + dt * 14;
+    }
+  }
+
+  /* ---------- 그리기 ---------- */
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  let dpr = 1, W = 0, H = 0;
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+  }
+  window.addEventListener('resize', resize);
+
+  // 맵은 한 번만 그려 두고 재사용
+  const mapCv = document.createElement('canvas');
+  mapCv.width = MAP.w; mapCv.height = MAP.h;
+  (function drawStaticMap() {
+    const g = mapCv.getContext('2d');
+    g.fillStyle = '#04060d'; g.fillRect(0, 0, MAP.w, MAP.h);
+    for (let i = 0; i < 400; i++) {
+      g.fillStyle = 'rgba(255,255,255,' + (0.2 + Math.random() * 0.6) + ')';
+      const s = Math.random() < 0.85 ? 1.5 : 3;
+      g.fillRect(Math.random() * MAP.w, Math.random() * MAP.h, s, s);
+    }
+    g.fillStyle = '#6b7a99';
+    MAP.walk.forEach(r => g.fillRect(r.x - 16, r.y - 16, r.w + 32, r.h + 32));
+    g.fillStyle = '#39445e';
+    MAP.walk.forEach(r => g.fillRect(r.x - 10, r.y - 10, r.w + 20, r.h + 20));
+    MAP.corridors.forEach(r => { g.fillStyle = '#20283a'; g.fillRect(r.x, r.y, r.w, r.h); });
+    MAP.rooms.forEach(r => {
+      g.fillStyle = r.tint; g.fillRect(r.x, r.y, r.w, r.h);
+      g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 2;
+      for (let x = r.x; x < r.x + r.w; x += 50) { g.beginPath(); g.moveTo(x, r.y); g.lineTo(x, r.y + r.h); g.stroke(); }
+      for (let y = r.y; y < r.y + r.h; y += 50) { g.beginPath(); g.moveTo(r.x, y); g.lineTo(r.x + r.w, y); g.stroke(); }
+    });
+    MAP.corridors.forEach(r => {
+      g.fillStyle = 'rgba(255,214,0,.12)';
+      if (r.w > r.h) g.fillRect(r.x, r.y + r.h / 2 - 3, r.w, 6); else g.fillRect(r.x + r.w / 2 - 3, r.y, 6, r.h);
+    });
+    // 문틀
+    g.fillStyle = 'rgba(160,175,205,.25)';
+    MAP.doors.forEach(d => g.fillRect(d.x, d.y, d.w, d.h));
+    g.font = 'bold 30px sans-serif'; g.textBaseline = 'top';
+    MAP.rooms.forEach(r => { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillText(r.name, r.x + 16, r.y + 12); });
+    MAP.stations.forEach(s => {
+      g.fillStyle = '#1b2236'; rrect(g, s.x - 28, s.y - 22, 56, 44, 8); g.fill();
+      g.strokeStyle = '#8fa3c8'; g.lineWidth = 3; g.stroke();
+      g.fillStyle = '#4fc3f7'; g.fillRect(s.x - 18, s.y - 13, 36, 16);
+      g.fillStyle = '#ffca28'; g.beginPath(); g.arc(s.x - 10, s.y + 11, 4, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ef5350'; g.beginPath(); g.arc(s.x + 10, s.y + 11, 4, 0, Math.PI * 2); g.fill();
+    });
+    // 방해 공작 수리 장치 (주황)
+    MAP.fixes.forEach(f => {
+      g.fillStyle = '#3a2410'; rrect(g, f.x - 24, f.y - 24, 48, 48, 8); g.fill();
+      g.strokeStyle = '#ffa726'; g.lineWidth = 3; g.stroke();
+      g.fillStyle = '#ffa726'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('⚙', f.x, f.y + 1);
+    });
+    // 정보 장치 (초록)
+    MAP.consoles.forEach(c => {
+      g.fillStyle = '#10301c'; rrect(g, c.x - 32, c.y - 22, 64, 44, 8); g.fill();
+      g.strokeStyle = '#66bb6a'; g.lineWidth = 3; g.stroke();
+      g.fillStyle = '#a5d6a7'; g.fillRect(c.x - 24, c.y - 14, 48, 22);
+    });
+    // 카메라
+    MAP.cameras.forEach(c => {
+      g.fillStyle = '#263238'; g.beginPath(); g.arc(c.x, c.y - 40, 10, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ff5252'; g.beginPath(); g.arc(c.x, c.y - 40, 4, 0, Math.PI * 2); g.fill();
+    });
+    MAP.vents.forEach(v => drawVent(g, v, false));
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    const b = MAP.button;
+    g.fillStyle = '#4b5a78'; g.beginPath(); g.arc(b.x, b.y, 70, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#8fa3c8'; g.lineWidth = 5; g.stroke();
+    g.fillStyle = '#b71c1c'; g.beginPath(); g.arc(b.x, b.y, 26, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ff5252'; g.beginPath(); g.arc(b.x, b.y - 4, 22, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff'; g.font = 'bold 16px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('긴급', b.x, b.y - 4);
+  })();
+
+  function drawDoors(g, closed) {
+    closed.forEach(d => {
+      g.fillStyle = '#8d99b5'; g.fillRect(d.x - 2, d.y - 2, d.w + 4, d.h + 4);
+      g.fillStyle = '#c62828';
+      if (d.w < d.h) for (let y = d.y + 6; y < d.y + d.h - 4; y += 14) g.fillRect(d.x + 3, y, d.w - 6, 6);
+      else for (let x = d.x + 6; x < d.x + d.w - 4; x += 14) g.fillRect(x, d.y + 3, 6, d.h - 6);
+    });
+  }
+
+  // 벽에 가려지는 시야 다각형
+  function visionPoly(R, closed) {
+    const pts = [];
+    const N = 120;
+    for (let i = 0; i < N; i++) {
+      const a = i / N * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
+      let d = 0;
+      while (d < R) {
+        const nd = d + 8;
+        if (!isOpen(me.x + dx * nd, me.y + dy * nd, closed)) break;
+        d = nd;
+      }
+      d = Math.min(R, d + 16);
+      pts.push(me.x + dx * d, me.y + dy * d);
+    }
+    return pts;
+  }
+
+  function render(t) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#04060d'; ctx.fillRect(0, 0, W, H);
+    if (!S || !inGame()) return;
+    const zoom = Math.max(0.55, Math.min(1.4, H / 720));
+    const camX = me.x - W / 2 / zoom, camY = me.y - H / 2 / zoom;
+    const alive = amAlive();
+    const tnow = now();
+    const closed = closedDoors(S, tnow);
+    let vision = isImp() ? GAME.VISION_IMP : GAME.VISION_CREW;
+    if (!isImp() && S.sab && S.sab.kind === 'lights') vision *= 0.35;
+    const seeAll = !alive;
+    const visible = p => seeAll || (dist(me, p) <= vision + 20 && lineOfSight(me, p, closed));
+
+    ctx.save();
+    ctx.scale(zoom, zoom);
+    ctx.translate(-camX, -camY);
+    ctx.drawImage(mapCv, 0, 0);
+    drawDoors(ctx, closed);
+    const pulse = 0.5 + 0.5 * Math.sin(t / 250);
+
+    // 내 미션 장치 표시
+    if (SEC && !(commsDown() && !isImp())) {
+      (SEC.tasks || []).forEach(sid => {
+        if (myDone(sid)) return;
+        const s = stationById(sid);
+        ctx.strokeStyle = 'rgba(255,214,0,' + (0.5 + pulse * 0.5) + ')';
+        ctx.lineWidth = 5;
+        rrect(ctx, s.x - 34, s.y - 28, 68, 56, 10); ctx.stroke();
+        ctx.fillStyle = '#ffd600'; ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+        ctx.fillText('!', s.x, s.y - 34 - pulse * 6);
+      });
+    }
+    // 고장 난 장치 표시
+    const brokenFixes = [];
+    if (S.sab && S.phase === 'playing') {
+      MAP.fixes.forEach(f => {
+        if (f.id !== S.sab.kind || (f.id === 'oxygen' && S.sab.fixed && S.sab.fixed[f.part])) return;
+        brokenFixes.push(f);
+        ctx.strokeStyle = 'rgba(255,82,82,' + (0.5 + pulse * 0.5) + ')';
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(f.x, f.y, 40 + pulse * 6, 0, Math.PI * 2); ctx.stroke();
+      });
+    }
+    // 탈락한 몸
+    if (S.bodies) {
+      for (const id in S.bodies) {
+        const b = S.bodies[id];
+        if (!visible(b)) continue;
+        drawBody(ctx, b.x, b.y, hexOf(id));
+      }
+    }
+    // 캐릭터들 (y 순서대로)
+    const list = [];
+    for (const id in others) {
+      if (!(id in (S.alive || {}))) continue;
+      const o = others[id];
+      const oAlive = !!S.alive[id];
+      if (!oAlive && alive) continue;           // 산 사람은 유령을 못 봄
+      if (o.v) continue;                         // 환풍구 안
+      if (!visible(o)) continue;
+      list.push({ id, x: o.x, y: o.y, f: o.f, walk: o.walk, moving: !!o.m, ghost: !oAlive });
+    }
+    if (!venting) list.push({ id: pid, x: me.x, y: me.y, f: me.f, walk: me.walk, moving: me.moving, ghost: !alive });
+    list.sort((a, b) => a.y - b.y);
+    const partners = (SEC && SEC.partners) || [];
+    ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    list.forEach(c => {
+      drawCrew(ctx, c.x, c.y, hexOf(c.id), { facing: c.f, walk: c.walk, moving: c.moving, ghost: c.ghost, hat: hatOf(c.id) });
+      const nm = nameOf(c.id);
+      ctx.font = 'bold 18px sans-serif';
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.8)';
+      const ny = c.y - (hatOf(c.id) ? 74 : 58);
+      ctx.strokeText(nm, c.x, ny);
+      ctx.fillStyle = (isImp() && (partners.includes(c.id) || c.id === pid)) ? '#ff5252' : '#fff';
+      ctx.fillText(nm, c.x, ny);
+    });
+    if (venting) drawVent(ctx, MAP.vents.find(v => v.id === venting), true);
+
+    // 시야 (벽에 가려짐)
+    if (!seeAll) {
+      const poly = visionPoly(vision, closed);
+      ctx.beginPath();
+      ctx.rect(camX - 50, camY - 50, W / zoom + 100, H / zoom + 100);
+      ctx.moveTo(poly[0], poly[1]);
+      for (let i = 2; i < poly.length; i += 2) ctx.lineTo(poly[i], poly[i + 1]);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(2,4,10,0.9)';
+      ctx.fill('evenodd');
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(poly[0], poly[1]);
+      for (let i = 2; i < poly.length; i += 2) ctx.lineTo(poly[i], poly[i + 1]);
+      ctx.closePath();
+      ctx.clip();
+      const gr = ctx.createRadialGradient(me.x, me.y, vision * 0.6, me.x, me.y, vision);
+      gr.addColorStop(0, 'rgba(2,4,10,0)');
+      gr.addColorStop(1, 'rgba(2,4,10,0.9)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(me.x - vision, me.y - vision, vision * 2, vision * 2);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 고칠 곳 방향 화살표
+    if (alive && brokenFixes.length) {
+      let best = null, bd = 1e9;
+      brokenFixes.forEach(f => { const d = dist(me, f); if (d < bd) { bd = d; best = f; } });
+      const sx = (best.x - camX) * zoom, sy = (best.y - camY) * zoom;
+      if (sx < 0 || sx > W || sy < 0 || sy > H) {
+        const a = Math.atan2(sy - H / 2, sx - W / 2);
+        const r = Math.min(W, H) / 2 - 50;
+        const ax = W / 2 + Math.cos(a) * r, ay = H / 2 + Math.sin(a) * r;
+        ctx.save(); ctx.translate(ax, ay); ctx.rotate(a);
+        ctx.fillStyle = '#ff5252';
+        ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(-12, -16); ctx.lineTo(-12, 16); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+
+  function drawMinimap() {
+    const c = $('map-cv');
+    const maxW = window.innerWidth - 40, maxH = window.innerHeight - 40;
+    const sc = Math.min(maxW / MAP.w, maxH / MAP.h);
+    const d = Math.min(2, window.devicePixelRatio || 1);
+    c.width = MAP.w * sc * d; c.height = MAP.h * sc * d;
+    c.style.width = MAP.w * sc + 'px'; c.style.height = MAP.h * sc + 'px';
+    const g = c.getContext('2d');
+    g.setTransform(sc * d, 0, 0, sc * d, 0, 0);
+    g.fillStyle = '#0b1226'; g.fillRect(0, 0, MAP.w, MAP.h);
+    g.fillStyle = '#2a3552';
+    MAP.walk.forEach(r => g.fillRect(r.x, r.y, r.w, r.h));
+    g.fillStyle = '#fff'; g.font = 'bold 42px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    MAP.rooms.forEach(r => g.fillText(r.name, r.x + r.w / 2, r.y + r.h / 2));
+    if (SEC && !(commsDown() && !isImp())) (SEC.tasks || []).forEach(sid => {
+      if (myDone(sid)) return;
+      const s = stationById(sid);
+      g.fillStyle = '#ffd600'; g.beginPath(); g.arc(s.x, s.y, 22, 0, Math.PI * 2); g.fill();
+    });
+    if (S && S.sab) MAP.fixes.forEach(f => {
+      if (f.id !== S.sab.kind) return;
+      g.fillStyle = '#ff5252'; g.beginPath(); g.arc(f.x, f.y, 26, 0, Math.PI * 2); g.fill();
+    });
+    g.fillStyle = '#66bb6a';
+    MAP.consoles.forEach(cn => { g.beginPath(); g.arc(cn.x, cn.y, 18, 0, Math.PI * 2); g.fill(); });
+    if (isImp()) MAP.vents.forEach(v => drawVent(g, v, false));
+    g.fillStyle = '#ff5252'; g.beginPath(); g.arc(MAP.button.x, MAP.button.y, 18, 0, Math.PI * 2); g.fill();
+    drawCrew(g, me.x, me.y, hexOf(pid), { scale: 1.6, hat: hatOf(pid) });
+    g.fillStyle = '#9aa6c7'; g.font = '30px sans-serif'; g.textAlign = 'left';
+    g.fillText('노랑 = 내 미션 · 빨강 = 고장/긴급 버튼 · 초록 = 카메라/위치판/생체 신호 · 누르면 닫혀요', 30, MAP.h - 40);
+  }
+
+  /* ---------- 메인 루프 ---------- */
+  let last = performance.now(), hudTimer = 0;
+  function loop(t) {
+    const dt = Math.min(0.1, (t - last) / 1000);
+    last = t;
+    if (joined && S) {
+      update(dt);
+      if (!$('game').classList.contains('hidden')) render(t);
+      if (panel === 'cams') drawCams();
+      if (panel === 'admin') drawAdmin();
+      hudTimer += dt;
+      if (hudTimer > 0.1) { hudTimer = 0; updateNear(); updateMeetingTimer(); }
+    }
+    requestAnimationFrame(loop);
+  }
+  resize();
+  requestAnimationFrame(loop);
+  // 시험용: 주소에 ?debug 가 있을 때만 순간 이동 등을 쓸 수 있다
+  if (new URLSearchParams(location.search).has('debug')) {
+    window.__test = { me, act, tp: (x, y) => { me.x = x; me.y = y; sendPos(true); }, state: () => S, near: () => near };
+  }
+
+  // 새로고침했을 때 같은 방으로 자동 재접속
+  Net.ready.then(async () => {
+    const c = LS.get('sc_code');
+    if (!c || !LS.get('sc_name')) return;
+    const pl = await Net.get('rooms/' + c + '/players/' + pid);
+    if (pl) join();
+  });
+})();

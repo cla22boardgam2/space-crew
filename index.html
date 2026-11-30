@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#070b18">
+<meta name="mobile-web-app-capable" content="yes">
+<title>우주탐사선</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- 참가 화면 -->
+<div id="screen-join" class="screen starfield">
+  <div class="card">
+    <div id="mode" class="mode-badge"></div>
+    <h1 class="title">🚀 우주탐사선</h1>
+    <p class="sub">우리 중에 숨어 있는 배신자를 찾아라!</p>
+    <label class="field"><span>내 이름 (8글자까지)</span><input id="in-name" maxlength="8" autocomplete="off"></label>
+    <label class="field"><span>방 번호 (친구가 만든 방의 숫자 4개)</span><input id="in-code" maxlength="4" inputmode="numeric" pattern="[0-9]*" autocomplete="off"></label>
+    <button class="btn full" id="btn-join">탑승하기</button>
+    <div class="or">또는</div>
+    <button class="btn full green" id="btn-create">👑 새 방 만들기</button>
+    <p class="err" id="join-err"></p>
+  </div>
+</div>
+
+<!-- 대기실 -->
+<div id="screen-lobby" class="screen starfield hidden">
+  <div class="card" style="width:min(760px,100%)">
+    <h1 class="title">대기실 · 방 번호 <span id="lb-code" class="lb-code"></span></h1>
+    <p class="sub"><span id="lb-wait"></span> (<span id="lb-count">0</span>명 탑승)</p>
+    <div class="plist" id="lb-list"></div>
+    <div id="owner-ctrl" class="hidden">
+      <div class="owner-set">
+        <label>배신자 <select id="o-impostors"><option value="1">1명</option><option value="2">2명</option></select></label>
+        <label>미션 <select id="o-tasks"><option value="3">3개</option><option value="4">4개</option><option value="5">5개</option><option value="6">6개</option></select></label>
+        <label>토론 <select id="o-discuss"><option value="30">30초</option><option value="45">45초</option><option value="60">60초</option><option value="90">90초</option></select></label>
+      </div>
+      <button class="btn full" id="btn-start">🚀 게임 시작</button>
+      <p class="err" id="start-err"></p>
+    </div>
+    <div class="hat-pick"><span>내 모자</span><div id="hat-row"></div></div>
+    <button class="btn gray" id="btn-leave">나가기</button>
+  </div>
+</div>
+
+<!-- 게임 -->
+<div id="game" class="hidden">
+  <canvas id="cv"></canvas>
+  <div class="hud" id="hud-top">
+    <div id="tasklist"><h4 id="tl-title">내 미션</h4><ul id="tl"></ul></div>
+    <div id="taskbar-wrap"><div class="lbl">전체 미션 진행도</div><div class="tbar"><div id="tbar"></div></div></div>
+    <div id="role-chip"></div>
+    <button class="sbtn" id="btn-map" style="position:static">🗺 지도</button>
+    <button class="sbtn hidden" id="btn-abort" style="position:static" title="방장: 게임 끝내기">⏹</button>
+  </div>
+  <div class="hud hidden" id="ghost-banner">👻 유령이 되었어요 · 미션은 계속할 수 있어요</div>
+  <div class="hud hidden" id="sab-alert"></div>
+  <div class="hud hidden" id="vent-ui"><div class="vent-title">🕳 환풍구 안에 숨어 있어요</div><div id="vent-links"></div></div>
+  <div class="hud" id="hud-btns">
+    <button class="abtn sab hidden" id="btn-sab"><span class="ic">⚡</span>방해<span class="cd hidden" id="sab-cd"></span></button>
+    <button class="abtn vent hidden" id="btn-vent"><span class="ic">🕳</span><span id="vent-lbl">환풍구</span></button>
+    <button class="abtn report" id="btn-report"><span class="ic">📢</span>신고</button>
+    <button class="abtn kill hidden" id="btn-kill"><span class="ic">💥</span>탈락시키기<span class="cd hidden" id="kill-cd"></span></button>
+    <button class="abtn use" id="btn-use"><span class="ic" id="use-ic">✋</span><span id="use-lbl">사용</span></button>
+  </div>
+  <div id="joy" class="hidden"><div id="joy-knob"></div></div>
+</div>
+
+<!-- 역할 공개 -->
+<div id="ov-role" class="overlay hidden"><div class="center-col fade-in" id="role-box"></div></div>
+<!-- 탈락 알림 -->
+<div id="ov-dead" class="overlay hidden"><div class="center-col fade-in">
+  <p class="big role-imp">탈락했어요!</p>
+  <div id="dead-by"></div>
+  <p class="mid">이제 유령이 되어 돌아다닐 수 있어요.<br>회의 때 말하면 안 돼요! 남은 미션은 계속 해서 팀을 도와주세요.</p>
+</div></div>
+<!-- 정보 창 (방해 공작, CCTV, 위치판, 생체 신호) -->
+<div id="ov-panel" class="overlay hidden">
+  <div class="card panel-card">
+    <div class="mt-head"><h2 id="panel-title"></h2><button class="task-close" id="panel-close">✕</button></div>
+    <div id="panel-body"></div>
+  </div>
+</div>
+<!-- 회의 -->
+<div id="ov-meeting" class="overlay hidden">
+  <div class="card">
+    <div class="mt-head"><h2 id="mt-title"></h2><div class="mt-timer" id="mt-timer"></div></div>
+    <div class="mt-grid" id="mt-grid"></div>
+    <div class="mt-foot">
+      <div class="msg" id="mt-msg"></div>
+      <button class="btn gray" id="btn-skip">건너뛰기</button>
+      <button class="btn" id="btn-vote" disabled>투표하기</button>
+    </div>
+  </div>
+</div>
+<!-- 추방 결과 -->
+<div id="ov-eject" class="overlay hidden"><div class="center-col fade-in" id="eject-box"></div></div>
+<!-- 게임 종료 -->
+<div id="ov-end" class="overlay hidden"><div class="center-col fade-in"><div id="end-box" class="center-col"></div>
+  <button class="btn green hidden" id="btn-again">↩ 대기실로 (다음 판)</button>
+  <p class="mid" id="end-wait">방장이 다음 판을 준비하고 있어요...</p>
+</div></div>
+<!-- 지도 -->
+<div id="ov-map" class="overlay hidden"><canvas id="map-cv"></canvas></div>
+<!-- 알림 -->
+<div id="ov-msg" class="overlay hidden"><div class="card" style="text-align:center"><p class="mid" id="msg-text" style="color:var(--text)"></p><button class="btn" id="msg-ok">확인</button></div></div>
+
+<div id="rotate"><div class="ic">📱↻</div><p>태블릿을 <b>가로로</b> 돌려 주세요</p></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="js/config.js"></script>
+<script src="js/net.js"></script>
+<script src="js/common.js"></script>
+<script src="js/tasks.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/player.js"></script>
+</body>
+</html>
