@@ -178,7 +178,14 @@
       syncOwner();
       renderLobby();
     }));
-    unsubs.push(Net.on(base + '/secret/' + pid, v => { SEC = v; renderTaskList(); }));
+    unsubs.push(Net.on(base + '/secret/' + pid, v => {
+      const prevNote = SEC && SEC.note && SEC.note.t;
+      SEC = v;
+      renderTaskList();
+      if (SEC && SEC.note && SEC.note.t !== prevNote && Net.now() - SEC.note.t < 15000) toast(SEC.note.text);
+      if (!$('ov-dead').classList.contains('hidden')) renderDeadBy();
+      if (S && S.phase === 'meeting') renderMeeting();
+    }));
     unsubs.push(Net.on(base + '/pos', v => {
       POS = v || {};
       for (const id in POS) {
@@ -206,6 +213,21 @@
   function inGame() { return !!(S && S.alive && pid in S.alive); }
   function amAlive() { return !!(S && S.alive && S.alive[pid]); }
   function isImp() { return !!(SEC && SEC.role === 'impostor'); }
+  function myJob() { return SEC ? roleDef(SEC.job) : null; }
+  function fakeTasks() { return !!(SEC && SEC.role !== 'crew'); }
+  // 변신술사가 변신 중이면 다른 사람 모습으로 보인다
+  function lookOf(id) {
+    const d = S && S.disguise && S.disguise[id];
+    return (d && d.until > Net.now() && P[d.as]) ? d.as : id;
+  }
+  let toastTimer = null;
+  function toast(text) {
+    const t = $('toast');
+    t.textContent = text;
+    t.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.add('hidden'), 6000);
+  }
   function commsDown() { return !!(S && S.sab && S.sab.kind === 'comms'); }
 
   function onState() {
@@ -236,13 +258,7 @@
     const alive = amAlive();
     if (wasAlive && !alive && ph === 'playing') {
       Tasks.close(); closePanel(); venting = null;
-      const killer = S.killedBy && S.killedBy[pid];
-      const by = $('dead-by');
-      by.innerHTML = '';
-      if (killer) {
-        by.appendChild(av(killer, 110));
-        by.appendChild(el('p', 'mid', '<b style="color:var(--imp)">' + escapeHtml(nameOf(killer)) + '</b>에게 당했어요!'));
-      }
+      renderDeadBy();
       overlay('ov-dead', true);
       setTimeout(() => overlay('ov-dead', false), 4000);
     }
@@ -273,6 +289,16 @@
     renderTaskList();
   }
 
+  function renderDeadBy() {
+    const killer = SEC && SEC.killedBy;
+    const by = $('dead-by');
+    by.innerHTML = '';
+    if (killer) {
+      by.appendChild(av(killer, 110));
+      by.appendChild(el('p', 'mid', '<b style="color:var(--imp)">' + escapeHtml(nameOf(killer)) + '</b>에게 당했어요!'));
+    }
+  }
+
   function placeAtSpawn() {
     const ids = orderedIds(P, Object.keys(S.alive || {}));
     const i = Math.max(0, ids.indexOf(pid));
@@ -286,9 +312,14 @@
     const box = $('role-box');
     box.innerHTML = '';
     const imp = isImp();
-    box.appendChild(el('p', 'big ' + (imp ? 'role-imp' : 'role-crew'), imp ? '당신은 배신자입니다' : '당신은 크루원입니다'));
-    box.appendChild(av(pid, 150));
-    if (imp) {
+    const job = myJob();
+    const teamCls = imp ? 'role-imp' : (SEC.role === 'neutral' ? 'role-neu' : 'role-crew');
+    box.appendChild(el('p', 'big ' + teamCls, (job ? job.icon + ' ' + job.name : (imp ? '배신자' : '크루원'))));
+    box.appendChild(el('p', 'mid', '<b class="' + teamCls + '">' + TEAM_LABEL[SEC.role] + '</b>' + (job ? '<br>' + escapeHtml(job.desc) : '')));
+    box.appendChild(av(pid, 130));
+    if (SEC.role === 'neutral') {
+      box.appendChild(el('p', 'mid', '나만의 승리 조건을 노리세요! 미션 목록은 하는 척만 할 수 있어요.'));
+    } else if (imp) {
       const partners = (SEC.partners || []).map(nameOf);
       box.appendChild(el('p', 'mid', '들키지 않게 크루원을 탈락시키세요!<br>⚡방해 공작과 🕳환풍구를 쓸 수 있어요.' +
         (partners.length ? '<br><b style="color:var(--imp)">함께하는 배신자: ' + partners.map(escapeHtml).join(', ') + '</b>' : '')));
@@ -319,6 +350,7 @@
     drawPreview(mid);
     if (owner && engine) {
       const s = engine.settings;
+      renderJobSettings($('o-jobs'), s, p => engine.setSettings(p));
       ['impostors', 'tasks', 'discuss', 'map'].forEach(k => { const e = $('o-' + k); if (document.activeElement !== e) e.value = String(s[k]); });
       const onlineN = ids.filter(id => P[id].online !== false).length;
       $('btn-start').disabled = onlineN < GAME.MIN_PLAYERS;
@@ -360,23 +392,24 @@
 
   /* ---------- 미션 목록 ---------- */
   function myDone(sid) {
-    if (isImp()) return !!fakeDone[sid];
-    return !!(S && S.done && S.done[pid] && S.done[pid][sid]);
+    if (fakeTasks()) return !!fakeDone[sid];
+    return !!(SEC && SEC.done && SEC.done[sid]);
   }
   let nearStation = null;
   function renderTaskList() {
     if (!SEC || !S || !inGame()) return;
     const imp = isImp();
-    $('role-chip').textContent = imp ? '🔪 배신자' : '🧑‍🚀 크루원';
-    $('role-chip').className = imp ? 'imp' : 'crew';
+    const job = myJob();
+    $('role-chip').textContent = job ? job.icon + ' ' + job.name : (imp ? '🔪 배신자' : '🧑‍🚀 크루원');
+    $('role-chip').className = imp ? 'imp' : (SEC.role === 'neutral' ? 'neu' : 'crew');
     const ul = $('tl');
     ul.innerHTML = '';
-    if (commsDown() && !imp) {
+    if (commsDown() && !fakeTasks()) {
       $('tl-title').textContent = '📡 통신 장애';
       ul.appendChild(el('li', '', '미션 목록을 볼 수 없어요'));
       $('tbar').style.width = '0%';
     } else {
-      $('tl-title').textContent = imp ? '🎭 가짜 미션 (하는 척만!)' : '내 미션';
+      $('tl-title').textContent = fakeTasks() ? '🎭 가짜 미션 (하는 척만!)' : '내 미션';
       (SEC.tasks || []).forEach(sid => {
         const s = stationById(sid);
         if (!s) return;
@@ -413,20 +446,32 @@
     if (near.console) { openPanel(near.console.id); return; }
     const s = near.station;
     if (!s) return;
-    const imp = isImp();
+    const fake = fakeTasks();
     Tasks.open(s.type, s.name, () => {
-      if (imp) { fakeDone[s.id] = true; renderTaskList(); }
+      if (fake) { fakeDone[s.id] = true; renderTaskList(); }
       else act('task', { station: s.id });
-    }, { fake: imp });
+    }, { fake });
     stopJoy();
   };
   $('btn-report').onclick = () => { if (canAct() && near.body) act('report', { body: near.body }); };
   $('btn-kill').onclick = () => {
     if (!canAct() || !near.target || venting) return;
-    if (((S.cooldown || {})[pid] || 0) > Net.now()) return;
+    if (((SEC && SEC.kcd) || 0) > Net.now()) return;
     const t = others[near.target];
     act('kill', { target: near.target });
     if (t) { me.x = t.x; me.y = t.y; sendPos(true); } // 탈락시킨 자리로 순간 이동
+  };
+  $('btn-ab').onclick = () => {
+    const job = myJob();
+    if (!job || !canAct() || venting) return;
+    if (job.target === 'player' && near.abTarget) act('ability', { job: job.id, target: near.abTarget });
+    else if (job.target === 'body' && near.abBody) act('ability', { job: job.id, body: near.abBody });
+    else if (job.target === 'none') act('ability', { job: job.id });
+  };
+  $('btn-pass').onclick = () => { if (canAct() && near.passTarget) act('bombPass', { target: near.passTarget }); };
+  $('role-chip').onclick = () => {
+    const job = myJob();
+    if (job) message('<b>' + job.icon + ' ' + escapeHtml(job.name) + '</b> · ' + TEAM_LABEL[SEC.role] + '<br><br>' + escapeHtml(job.desc));
   };
   $('btn-sab').onclick = () => { if (S && S.phase === 'playing' && !Tasks.isOpen()) openPanel('sab'); };
   $('btn-vent').onclick = () => {
@@ -589,7 +634,7 @@
         list.push({ id, x: o.x, y: o.y, f: o.f, walk: o.walk, moving: !!o.m });
       }
       if (amAlive() && !venting) list.push({ id: pid, x: me.x, y: me.y, f: me.f, walk: me.walk, moving: me.moving });
-      list.sort((a, b) => a.y - b.y).forEach(p => drawCrew(g, p.x, p.y, hexOf(p.id), { facing: p.f, walk: p.walk, moving: p.moving, hat: hatOf(p.id) }));
+      list.sort((a, b) => a.y - b.y).forEach(p => { const lk = lookOf(p.id); drawCrew(g, p.x, p.y, hexOf(lk), { facing: p.f, walk: p.walk, moving: p.moving, hat: hatOf(lk) }); });
       g.setTransform(1, 0, 0, 1, 0, 0);
     });
   }
@@ -622,7 +667,12 @@
   }
 
   function updateNear() {
-    if (!S || S.phase !== 'playing' || !inGame()) return;
+    if (!S || S.phase !== 'playing' || !inGame()) {
+      // 게임 중이 아니면 폭탄·능력 표시를 치운다
+      $('bomb-alert').classList.add('hidden');
+      $('btn-pass').classList.add('hidden');
+      return;
+    }
     const alive = amAlive();
     const t = now();
     const closed = closedDoors(S, t);
@@ -686,7 +736,7 @@
     $('btn-report').disabled = !near.body;
     $('btn-report').classList.toggle('hidden', !alive);
     if (isImp()) {
-      const left = Math.ceil((((S.cooldown || {})[pid] || 0) - t) / 1000);
+      const left = Math.ceil((((SEC && SEC.kcd) || 0) - t) / 1000);
       const cd = $('kill-cd');
       cd.classList.toggle('hidden', left <= 0 || !alive);
       cd.textContent = left > 0 ? left : '';
@@ -699,6 +749,54 @@
       $('btn-vent').disabled = !near.vent;
     } else {
       $('btn-vent').classList.add('hidden');
+    }
+    // 직업 능력 버튼
+    const job = myJob();
+    near.abTarget = null; near.abBody = null; near.passTarget = null;
+    const nearestPlayer = (exclude) => {
+      let best = GAME.KILL_RANGE, who = null;
+      for (const id in others) {
+        const o = others[id];
+        if (!S.alive[id] || o.v || (exclude && exclude.includes(id))) continue;
+        const d = dist(me, o);
+        if (d < best && lineOfSight(me, o, closed)) { best = d; who = id; }
+      }
+      return who;
+    };
+    const abBtn = $('btn-ab');
+    if (job && job.type === 'active' && job.target !== 'meeting' && alive && SEC.ab) {
+      abBtn.classList.remove('hidden');
+      $('ab-ic').textContent = job.btn;
+      let lbl = job.label;
+      if (job.id === 'collector') lbl += ' ' + (SEC.collected || 0) + '/' + (SEC.goal || '?');
+      if (SEC.ab.left != null) lbl += ' (' + SEC.ab.left + ')';
+      $('ab-lbl').textContent = lbl;
+      const left = Math.ceil(((SEC.ab.ready || 0) - t) / 1000);
+      $('ab-cd').classList.toggle('hidden', left <= 0);
+      $('ab-cd').textContent = left > 0 ? left : '';
+      if (job.target === 'player' && !venting) near.abTarget = nearestPlayer();
+      if (job.target === 'body' && S.bodies) {
+        let best = GAME.REPORT_RANGE;
+        for (const id in S.bodies) { const d = dist(me, S.bodies[id]); if (d < best && lineOfSight(me, S.bodies[id], closed)) { best = d; near.abBody = id; } }
+      }
+      const hasTarget = job.target === 'none' || near.abTarget || near.abBody;
+      abBtn.disabled = left > 0 || (SEC.ab.left != null && SEC.ab.left <= 0) || !hasTarget || !!venting;
+    } else abBtn.classList.add('hidden');
+    // 폭탄을 들고 있을 때
+    const bomb = SEC && SEC.bomb;
+    if (bomb && alive) {
+      const sec = Math.max(0, Math.ceil((bomb.until - t) / 1000));
+      $('bomb-alert').textContent = '💣 폭탄을 들고 있어요! ' + sec + '초 · 다른 사람 가까이 가서 [넘기기]';
+      $('bomb-alert').classList.remove('hidden');
+      near.passTarget = nearestPlayer();
+      $('btn-pass').classList.remove('hidden');
+      const wait = Math.ceil(((bomb.passReady || 0) - t) / 1000);
+      $('pass-cd').classList.toggle('hidden', wait <= 0);
+      $('pass-cd').textContent = wait > 0 ? wait : '';
+      $('btn-pass').disabled = wait > 0 || !near.passTarget || !!venting;
+    } else {
+      $('bomb-alert').classList.add('hidden');
+      $('btn-pass').classList.add('hidden');
     }
     renderSabAlert();
     if (panel && panel !== 'cams' && panel !== 'admin' && ++panelTick % 5 === 0) refreshPanel();
@@ -722,6 +820,15 @@
   let selVote = null;
   $('btn-skip').onclick = () => { if (canVote()) { act('vote', { target: 'skip' }); selVote = 'skip'; renderMeeting(); } };
   $('btn-vote').onclick = () => { if (canVote() && selVote && selVote !== 'skip') act('vote', { target: selVote }); };
+  function canInvestigate() {
+    const job = myJob();
+    return !!(S && S.phase === 'meeting' && amAlive() && job && job.target === 'meeting' && SEC.ab && (SEC.ab.left == null || SEC.ab.left > 0));
+  }
+  $('btn-ab-meet').onclick = () => {
+    if (!canInvestigate() || !selVote || selVote === 'skip' || selVote === pid) return;
+    act('ability', { job: SEC.job, target: selVote });
+    $('btn-ab-meet').disabled = true;
+  };
   function canVote() {
     return S && S.phase === 'meeting' && S.meeting && amAlive() && Net.now() >= S.meeting.discussEnd && !(S.votes && S.votes[pid]);
   }
@@ -749,7 +856,7 @@
       info.appendChild(nm); info.appendChild(tag);
       c.appendChild(info);
       if (votes[id]) c.appendChild(el('span', 'voted', '투표 완료'));
-      c.onclick = () => { if (dead || !canVote()) return; selVote = id; renderMeeting(); };
+      c.onclick = () => { if (dead || !(canVote() || canInvestigate())) return; selVote = id; renderMeeting(); };
       grid.appendChild(c);
     });
     updateMeetingTimer();
@@ -773,6 +880,12 @@
     const can = canVote();
     $('btn-skip').disabled = !can;
     $('btn-vote').disabled = !can || !selVote || selVote === 'skip';
+    const inv = canInvestigate(), job = myJob();
+    $('btn-ab-meet').classList.toggle('hidden', !inv);
+    if (inv) {
+      $('btn-ab-meet').textContent = job.btn + ' ' + job.label + '하기';
+      $('btn-ab-meet').disabled = !selVote || selVote === 'skip' || selVote === pid;
+    }
     if (voting !== lastVotingState) { lastVotingState = voting; renderMeeting(); }
   }
 
@@ -814,17 +927,21 @@
     const box = $('end-box');
     box.innerHTML = '';
     const crewWin = S.winner === 'crew';
-    const myWin = (S.winner === 'impostor') === isImp();
-    box.appendChild(el('p', 'big ' + (crewWin ? 'role-crew' : 'role-imp'), crewWin ? '🎉 크루원 승리!' : '🔪 배신자 승리!'));
+    const myWin = S.winner === 'neutral' ? S.winnerId === pid : (S.winner === 'impostor' ? isImp() : (SEC && SEC.role === 'crew'));
+    const title = S.winner === 'neutral' ? ['role-neu', '🎭 중립 단독 승리!'] : (crewWin ? ['role-crew', '🎉 크루원 승리!'] : ['role-imp', '🔪 배신자 승리!']);
+    box.appendChild(el('p', 'big ' + title[0], title[1]));
     box.appendChild(el('p', 'mid', escapeHtml(S.reason || '') + '<br><b style="color:var(--text)">' + (myWin ? '우리 팀이 이겼어요! 🥳' : '아쉽게 졌어요. 다음엔 꼭!') + '</b>'));
     const rv = el('div', 'reveal');
     orderedIds(P, Object.keys(S.reveal || {})).forEach(id => {
-      const imp = S.reveal[id] === 'impostor';
-      const c = el('div', 'pcard' + (imp ? ' imp' : ''));
+      const r = S.reveal[id] || {};
+      const team = r.team || r;
+      const job = roleDef(r.job);
+      const cls = team === 'impostor' ? 'role-imp' : (team === 'neutral' ? 'role-neu' : 'role-crew');
+      const c = el('div', 'pcard' + (team === 'impostor' ? ' imp' : '') + (team === 'neutral' ? ' neu' : '') + (S.winnerId === id ? ' win' : ''));
       c.appendChild(av(id, 70));
       const nm = el('div', 'nm'); nm.textContent = nameOf(id);
       c.appendChild(nm);
-      c.appendChild(el('div', imp ? 'role-imp' : 'role-crew', imp ? '🔪 배신자' : '크루원'));
+      c.appendChild(el('div', cls, job ? job.icon + ' ' + job.name : (TEAM_LABEL[team] || '')));
       rv.appendChild(c);
     });
     box.appendChild(rv);
@@ -1152,11 +1269,12 @@
     const partners = (SEC && SEC.partners) || [];
     ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
     list.forEach(c => {
-      drawCrew(ctx, c.x, c.y, hexOf(c.id), { facing: c.f, walk: c.walk, moving: c.moving, ghost: c.ghost, hat: hatOf(c.id) });
-      const nm = nameOf(c.id);
+      const lk = lookOf(c.id);
+      drawCrew(ctx, c.x, c.y, hexOf(lk), { facing: c.f, walk: c.walk, moving: c.moving, ghost: c.ghost, hat: hatOf(lk) });
+      const nm = nameOf(lk) + (c.id === pid && lk !== pid ? ' (변신 중)' : '');
       ctx.font = 'bold 18px sans-serif';
       ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.8)';
-      const ny = c.y - (hatOf(c.id) ? 74 : 58);
+      const ny = c.y - (hatOf(lk) ? 74 : 58);
       ctx.strokeText(nm, c.x, ny);
       ctx.fillStyle = (isImp() && (partners.includes(c.id) || c.id === pid)) ? '#ff5252' : '#fff';
       ctx.fillText(nm, c.x, ny);
@@ -1268,7 +1386,7 @@
   requestAnimationFrame(loop);
   // 시험용: 주소에 ?debug 가 있을 때만 순간 이동 등을 쓸 수 있다
   if (new URLSearchParams(location.search).has('debug')) {
-    window.__test = { me, act, tp: (x, y) => { me.x = x; me.y = y; sendPos(true); }, state: () => S, near: () => near };
+    window.__test = { me, act, tp: (x, y) => { me.x = x; me.y = y; sendPos(true); }, state: () => S, near: () => near, sec: () => SEC, engine: () => engine, base: () => base, pid };
   }
 
   startUpdateCheck();

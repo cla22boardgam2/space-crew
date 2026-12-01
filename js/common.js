@@ -24,6 +24,8 @@ const DEFAULT_SETTINGS = {
   anonymousVotes: false,
   maxPlayers: 14,
   map: 'ship',
+  neutrals: 1,      // 중립 인원 (6명 이상일 때)
+  jobs: {},         // 끈 직업: { 직업id: false }
 };
 
 const COLORS = [

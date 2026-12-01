@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>우주탐사선 - 선생님 화면</title>
-<link rel="stylesheet" href="css/style.css?v=202612011349">
+<link rel="stylesheet" href="css/style.css?v=202612011411">
 </head>
 <body class="host starfield">
 <div class="host-wrap">
@@ -47,18 +47,27 @@
       <label class="setrow">추방된 사람 역할 공개 <input type="checkbox" id="s-confirmEject"></label>
       <label class="setrow">익명 투표 (누가 누구 찍었는지 숨기기) <input type="checkbox" id="s-anonymousVotes"></label>
       <label class="setrow">최대 인원 <input type="number" id="s-maxPlayers" min="3" max="14"></label>
+      <div id="s-jobs"></div>
       <p class="hint">설정은 대기실에서만 바꿀 수 있어요. 이 창을 닫으면 게임이 멈춥니다. 방을 두 개 열려면 이 페이지를 새 탭에서 하나 더 여세요.</p>
     </div>
   </div>
 </div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script>window.APP_VERSION = '202612011349';</script>
-<script src="js/config.js?v=202612011349"></script>
-<script src="js/net.js?v=202612011349"></script>
-<script src="js/common.js?v=202612011349"></script>
-<script src="js/maps.js?v=202612011349"></script>
-<script src="js/engine.js?v=202612011349"></script>
-<script src="js/host.js?v=202612011349"></script>
+<script>window.APP_VERSION = '202612011411';</script>
+<script src="js/config.js?v=202612011411"></script>
+<script src="js/net.js?v=202612011411"></script>
+<script src="js/common.js?v=202612011411"></script>
+<script src="js/maps.js?v=202612011411"></script>
+<script src="js/roles/core.js?v=202612011411"></script>
+<script src="js/roles/sheriff.js?v=202612011411"></script>
+<script src="js/roles/detective.js?v=202612011411"></script>
+<script src="js/roles/bell.js?v=202612011411"></script>
+<script src="js/roles/bomber.js?v=202612011411"></script>
+<script src="js/roles/morph.js?v=202612011411"></script>
+<script src="js/roles/alien.js?v=202612011411"></script>
+<script src="js/roles/collector.js?v=202612011411"></script>
+<script src="js/engine.js?v=202612011411"></script>
+<script src="js/host.js?v=202612011411"></script>
 </body>
 </html>

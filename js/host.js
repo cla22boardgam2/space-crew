@@ -37,6 +37,7 @@
   /* ---------- 설정 폼 ---------- */
   const SET_KEYS = ['map', 'impostors', 'killCooldown', 'tasks', 'discuss', 'vote', 'confirmEject', 'anonymousVotes', 'maxPlayers'];
   function fillSettings() {
+    if (HS().phase === 'lobby') renderJobSettings($('s-jobs'), E.settings, p => E.setSettings(p));
     SET_KEYS.forEach(k => {
       const el = $('s-' + k);
       if (document.activeElement !== el) {
@@ -102,7 +103,8 @@
       orderedIds(players, Object.keys(hs.alive || {})).forEach(id => {
         const s = document.createElement('span');
         if (det || hs.phase === 'ended') {
-          s.textContent = pname(id) + (roles[id] === 'impostor' ? ' 🔪' : '');
+          const jd = roleDef(E.jobs[id]);
+          s.textContent = pname(id) + (jd ? ' · ' + jd.icon + jd.name : '') + (roles[id] === 'impostor' ? ' 🔪' : '');
           if (roles[id] === 'impostor') s.className = 'imp';
           if (!E.isAlive(id)) s.classList.add('dead');
         } else s.textContent = pname(id);

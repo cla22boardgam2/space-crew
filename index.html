@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#070b18">
 <meta name="mobile-web-app-capable" content="yes">
 <title>우주탐사선</title>
-<link rel="stylesheet" href="css/style.css?v=202612011349">
+<link rel="stylesheet" href="css/style.css?v=202612011411">
 </head>
 <body>
 
@@ -39,6 +39,7 @@
         <label>미션 <select id="o-tasks"><option value="3">3개</option><option value="4">4개</option><option value="5">5개</option><option value="6">6개</option></select></label>
         <label>토론 <select id="o-discuss"><option value="30">30초</option><option value="45">45초</option><option value="60">60초</option><option value="90">90초</option></select></label>
       </div>
+      <div id="o-jobs"></div>
       <p class="hint" id="imp-hint"></p>
       <button class="btn full" id="btn-start">🚀 게임 시작</button>
       <p class="err" id="start-err"></p>
@@ -61,11 +62,14 @@
   </div>
   <div class="hud hidden" id="ghost-banner">👻 유령이 되었어요 · 미션은 계속할 수 있어요</div>
   <div class="hud hidden" id="sab-alert"></div>
+  <div class="hud hidden" id="bomb-alert"></div>
   <div id="stair-fade" class="hidden"></div>
   <div class="hud hidden" id="vent-ui"><div class="vent-title">🕳 환풍구 안에 숨어 있어요</div><div id="vent-links"></div></div>
   <div class="hud" id="hud-btns">
     <button class="abtn sab hidden" id="btn-sab"><span class="ic">⚡</span>방해<span class="cd hidden" id="sab-cd"></span></button>
     <button class="abtn vent hidden" id="btn-vent"><span class="ic">🕳</span><span id="vent-lbl">환풍구</span></button>
+    <button class="abtn ab hidden" id="btn-ab"><span class="ic" id="ab-ic">✨</span><span id="ab-lbl">능력</span><span class="cd hidden" id="ab-cd"></span></button>
+    <button class="abtn pass hidden" id="btn-pass"><span class="ic">💣</span>넘기기<span class="cd hidden" id="pass-cd"></span></button>
     <button class="abtn report" id="btn-report"><span class="ic">📢</span>신고</button>
     <button class="abtn kill hidden" id="btn-kill"><span class="ic">💥</span>탈락시키기<span class="cd hidden" id="kill-cd"></span></button>
     <button class="abtn use" id="btn-use"><span class="ic" id="use-ic">✋</span><span id="use-lbl">사용</span></button>
@@ -95,6 +99,7 @@
     <div class="mt-grid" id="mt-grid"></div>
     <div class="mt-foot">
       <div class="msg" id="mt-msg"></div>
+      <button class="btn purple hidden" id="btn-ab-meet">🔍 조사하기</button>
       <button class="btn gray" id="btn-skip">건너뛰기</button>
       <button class="btn" id="btn-vote" disabled>투표하기</button>
     </div>
@@ -112,17 +117,26 @@
 <!-- 알림 -->
 <div id="ov-msg" class="overlay hidden"><div class="card" style="text-align:center"><p class="mid" id="msg-text" style="color:var(--text)"></p><button class="btn" id="msg-ok">확인</button></div></div>
 
+<div id="toast" class="hidden"></div>
 <div id="rotate"><div class="ic">📱↻</div><p>태블릿을 <b>가로로</b> 돌려 주세요</p></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script>window.APP_VERSION = '202612011349';</script>
-<script src="js/config.js?v=202612011349"></script>
-<script src="js/net.js?v=202612011349"></script>
-<script src="js/common.js?v=202612011349"></script>
-<script src="js/maps.js?v=202612011349"></script>
-<script src="js/tasks.js?v=202612011349"></script>
-<script src="js/engine.js?v=202612011349"></script>
-<script src="js/player.js?v=202612011349"></script>
+<script>window.APP_VERSION = '202612011411';</script>
+<script src="js/config.js?v=202612011411"></script>
+<script src="js/net.js?v=202612011411"></script>
+<script src="js/common.js?v=202612011411"></script>
+<script src="js/maps.js?v=202612011411"></script>
+<script src="js/tasks.js?v=202612011411"></script>
+<script src="js/roles/core.js?v=202612011411"></script>
+<script src="js/roles/sheriff.js?v=202612011411"></script>
+<script src="js/roles/detective.js?v=202612011411"></script>
+<script src="js/roles/bell.js?v=202612011411"></script>
+<script src="js/roles/bomber.js?v=202612011411"></script>
+<script src="js/roles/morph.js?v=202612011411"></script>
+<script src="js/roles/alien.js?v=202612011411"></script>
+<script src="js/roles/collector.js?v=202612011411"></script>
+<script src="js/engine.js?v=202612011411"></script>
+<script src="js/player.js?v=202612011411"></script>
 </body>
 </html>
