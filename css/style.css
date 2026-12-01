@@ -141,6 +141,8 @@ input { font: inherit; }
 #role-chip { padding: 8px 14px; border-radius: 99px; font-weight: 800; background: #0b1226dd; border: 2px solid var(--line); white-space: nowrap; }
 #role-chip.imp { color: var(--imp); border-color: var(--imp); }
 #role-chip.crew { color: var(--accent); }
+#floor-chip { padding: 8px 14px; border-radius: 99px; font-weight: 800; background: #0b1226dd; border: 2px solid #ffd54f; color: #ffd54f; white-space: nowrap; }
+#stair-fade { position: absolute; inset: 0; background: #000; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 900; z-index: 15; animation: fadeIn .3s ease; }
 #ghost-banner { top: 76px; left: 50%; transform: translateX(-50%); background: #ffffff22; padding: 6px 16px; border-radius: 99px; font-weight: 700; }
 
 #hud-btns { right: 18px; bottom: 18px; display: grid; grid-template-columns: repeat(2, 104px); gap: 14px; }

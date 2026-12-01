@@ -409,6 +409,7 @@
       return;
     }
     if (near.fix) { openFix(near.fix); return; }
+    if (near.stairs) { useStairs(near.stairs); return; }
     if (near.console) { openPanel(near.console.id); return; }
     const s = near.station;
     if (!s) return;
@@ -453,6 +454,23 @@
     const out = el('button', 'btn green', '⬆ 나가기');
     out.onclick = () => { venting = null; sendPos(true); renderVentUI(); };
     box.appendChild(out);
+  }
+
+  /* ---------- 계단 ---------- */
+  function useStairs(st) {
+    const to = MAP.stairs.find(x => x.id === st.to);
+    if (!to) return;
+    stopJoy();
+    const fade = $('stair-fade');
+    fade.textContent = floorAt(to.y) === 2 ? '⬆ 2층으로 올라가는 중...' : '⬇ 1층으로 내려가는 중...';
+    fade.classList.remove('hidden');
+    splashUntil = performance.now() + 600;
+    setTimeout(() => {
+      const p = stairLanding(to);
+      me.x = p.x; me.y = p.y;
+      sendPos(true);
+      setTimeout(() => fade.classList.add('hidden'), 250);
+    }, 350);
   }
 
   /* ---------- 방해 공작 고치기 ---------- */
@@ -608,7 +626,11 @@
     const alive = amAlive();
     const t = now();
     const closed = closedDoors(S, t);
-    near = { button: false, station: null, body: null, target: null, fix: null, console: null, vent: null };
+    near = { button: false, station: null, body: null, target: null, fix: null, console: null, vent: null, stairs: null };
+    if (!venting) MAP.stairs.forEach(st => { if (dist(me, st) < GAME.USE_RANGE) near.stairs = st; });
+    const fl = floorAt(me.y);
+    $('floor-chip').textContent = fl === 2 ? '🏢 2층' : '🏠 1층';
+    $('floor-chip').classList.toggle('hidden', !MAP.floorY);
     if (alive && dist(me, MAP.button) < GAME.BUTTON_RANGE && !(S.emergencyUsed && S.emergencyUsed[pid])) {
       near.button = true;
       const crit = S.sab && SABOTAGE[S.sab.kind].critical;
@@ -656,6 +678,7 @@
     let ic = '✋', lbl = '미션', can = !!near.station;
     if (near.button) { ic = '🚨'; lbl = near.buttonWait > 0 ? (near.buttonWait >= 999 ? '고장 수리 먼저' : '긴급 (' + near.buttonWait + ')') : '긴급 회의'; can = near.buttonWait <= 0; }
     else if (near.fix) { ic = '🔧'; lbl = '고치기'; can = true; }
+    else if (near.stairs) { const up = floorAt(near.stairs.y) === 1; ic = up ? '⬆' : '⬇'; lbl = up ? '2층으로' : '1층으로'; can = true; }
     else if (near.station) { ic = '✋'; lbl = '미션'; can = true; }
     else if (near.console) { ic = near.console.id === 'cams' ? '📹' : near.console.id === 'admin' ? '🗺' : '💓'; lbl = near.console.name; can = true; }
     $('use-ic').textContent = ic; $('use-lbl').textContent = lbl;
@@ -970,6 +993,13 @@
       g.fillStyle = '#ff5252'; g.beginPath(); g.arc(c.x, c.y - 40, 4, 0, Math.PI * 2); g.fill();
     });
     MAP.vents.forEach(v => drawVent(g, v, false));
+    // 계단
+    MAP.stairs.forEach(st => drawStairs(g, st));
+    // 2층 구역 표시
+    if (MAP.floorY) {
+      g.fillStyle = 'rgba(255,255,255,.18)'; g.font = 'bold 60px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top';
+      g.fillText('🏢 2층', 40, MAP.floorY + 20);
+    }
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     const b = MAP.button;
     g.fillStyle = '#4b5a78'; g.beginPath(); g.arc(b.x, b.y, 70, 0, Math.PI * 2); g.fill();
@@ -1007,6 +1037,18 @@
     g.fillStyle = '#ff5252'; g.beginPath(); g.arc(m.button.x, m.button.y, 40, 0, Math.PI * 2); g.fill();
   }
 
+  function drawStairs(g, st) {
+    const up = floorAt(st.y) === 1;
+    g.save();
+    g.fillStyle = '#2b2f3f'; rrect(g, st.x - 40, st.y - 30, 80, 60, 8); g.fill();
+    g.strokeStyle = up ? '#ffd54f' : '#80deea'; g.lineWidth = 4; g.stroke();
+    g.fillStyle = up ? 'rgba(255,213,79,.5)' : 'rgba(128,222,234,.5)';
+    for (let i = 0; i < 4; i++) g.fillRect(st.x - 30 + i * 8, st.y + 18 - i * 12, 60 - i * 16, 8);
+    g.fillStyle = '#fff'; g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(up ? '⬆2층' : '⬇1층', st.x, st.y - 44);
+    g.restore();
+  }
+
   function drawDoors(g, closed) {
     closed.forEach(d => {
       g.fillStyle = '#8d99b5'; g.fillRect(d.x - 2, d.y - 2, d.w + 4, d.h + 4);
@@ -1019,16 +1061,24 @@
   // 벽에 가려지는 시야 다각형
   function visionPoly(R, closed) {
     const pts = [];
-    const N = 120;
+    const N = 180;
     for (let i = 0; i < N; i++) {
       const a = i / N * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
-      let d = 0;
+      let d = 0, hit = false;
       while (d < R) {
-        const nd = d + 8;
-        if (!isOpen(me.x + dx * nd, me.y + dy * nd, closed)) break;
+        const nd = Math.min(R, d + 10);
+        if (!seeThrough(me.x + dx * nd, me.y + dy * nd, closed)) { hit = true; break; }
         d = nd;
       }
-      d = Math.min(R, d + 16);
+      if (hit) {
+        // 벽에 닿은 지점을 더 정확하게 찾기
+        let lo = d, hi = d + 10;
+        for (let k = 0; k < 4; k++) {
+          const mid = (lo + hi) / 2;
+          if (seeThrough(me.x + dx * mid, me.y + dy * mid, closed)) lo = mid; else hi = mid;
+        }
+        d = Math.min(R, lo + 18); // 벽 표면까지는 보이게
+      } else d = R;
       pts.push(me.x + dx * d, me.y + dy * d);
     }
     return pts;
@@ -1184,6 +1234,15 @@
     g.fillStyle = '#66bb6a';
     MAP.consoles.forEach(cn => { g.beginPath(); g.arc(cn.x, cn.y, 18, 0, Math.PI * 2); g.fill(); });
     if (isImp()) MAP.vents.forEach(v => drawVent(g, v, false));
+    MAP.stairs.forEach(st => drawStairs(g, st));
+    if (MAP.floorY) {
+      g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 6; g.setLineDash([30, 20]);
+      g.beginPath(); g.moveTo(0, MAP.floorY); g.lineTo(MAP.w, MAP.floorY); g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#ffd54f'; g.font = 'bold 56px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top';
+      g.fillText('🏢 2층 (계단으로 이동)', 30, MAP.floorY + 20);
+      g.fillText('🏠 1층', 30, 20);
+      g.textBaseline = 'middle';
+    }
     g.fillStyle = '#ff5252'; g.beginPath(); g.arc(MAP.button.x, MAP.button.y, 18, 0, Math.PI * 2); g.fill();
     drawCrew(g, me.x, me.y, hexOf(pid), { scale: 1.6, hat: hatOf(pid) });
     g.fillStyle = '#9aa6c7'; g.font = '30px sans-serif'; g.textAlign = 'left';

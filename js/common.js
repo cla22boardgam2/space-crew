@@ -100,14 +100,29 @@ function closedDoors(state, now) {
   return out;
 }
 // 두 점 사이가 벽에 막히지 않았는지
+// 눈으로 볼 수 있는 곳: 벽과 잠긴 문만 시야를 가린다 (탁자·상자 같은 가구 너머는 보인다)
+function seeThrough(x, y, closed) {
+  if (!inWalk(x, y)) return false;
+  if (closed) for (const d of closed) if (inRect(x, y, d)) return false;
+  return true;
+}
 function lineOfSight(a, b, closed) {
   const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
   const n = Math.ceil(len / 12);
   for (let i = 1; i < n; i++) {
-    if (!isOpen(a.x + dx * i / n, a.y + dy * i / n, closed)) return false;
+    if (!seeThrough(a.x + dx * i / n, a.y + dy * i / n, closed)) return false;
   }
   return true;
 }
+// 계단을 타면 도착 계단 옆의 빈자리(아래 → 위 → 오른쪽 → 왼쪽 순)에 내린다
+const STAIR_LAND = 80;
+function stairLanding(st) {
+  const tries = [[0, STAIR_LAND], [0, -STAIR_LAND], [STAIR_LAND, 0], [-STAIR_LAND, 0], [0, 45], [0, -45]];
+  for (const [dx, dy] of tries) if (canStand(st.x + dx, st.y + dy)) return { x: st.x + dx, y: st.y + dy };
+  return { x: st.x, y: st.y };
+}
+// 몇 층인지 (맵 아래쪽 floorY 아래는 2층)
+function floorAt(y) { return MAP.floorY && y > MAP.floorY ? 2 : 1; }
 function roomAt(x, y) {
   for (const r of MAP.rooms) if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r;
   return null;

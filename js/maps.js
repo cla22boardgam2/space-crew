@@ -29,8 +29,11 @@ const MAPS = {};
 MAPS.ship = {
   id: 'ship', name: '우주탐사선', icon: '🚀', bg: '#04060d', dots: '255,255,255',
   wall: '#6b7a99', wallIn: '#39445e', floor: '#20283a',
-  w: 2600, h: 1700,
+  w: 2600, h: 2500, floorY: 1780,
   rooms: [].concat(
+    ROOM('deck', '전망대', '#26304a', OCT(900, 2150, 520, 420, 100)),
+    ROOM('quarters', '승무원 숙소', '#3a2e3a', [box(1500, 1950, 420, 300), box(1500, 2250, 200, 150)]),
+    ROOM('garden', '우주 온실', '#24402c', [box(2150, 1900, 360, 460)]),
     ROOM('hall', '중앙 홀', '#2d3542', [box(1000, 560, 520, 480), box(1160, 480, 200, 80), box(1160, 1040, 200, 80)]),
     ROOM('bridge', '조종실', '#22344e', [box(2050, 580, 260, 440), box(2310, 660, 130, 280), box(2440, 740, 90, 120)]),
     ROOM('lab', '연구실', '#2e2c42', [box(980, 90, 420, 220), box(1400, 90, 160, 330)]),
@@ -56,6 +59,8 @@ MAPS.ship = {
     box(1560, 1350, 560, 90),  //   → 창고
     box(1220, 1120, 90, 100),  // 홀 → 창고
     box(980, 1370, 100, 80),   // 산소실 → 창고
+    box(1160, 2080, 340, 90),  // 2층: 전망대 → 숙소
+    box(1920, 2050, 230, 90),  // 2층: 숙소 → 온실
   ],
   obstacles: [
     box(200, 500, 120, 140),   // 엔진 본체
@@ -64,6 +69,14 @@ MAPS.ship = {
     box(640, 1320, 80, 80),    // 산소 탱크
     box(1150, 1350, 80, 80),   // 화물 상자
     box(1450, 1450, 70, 70),   // 화물 상자
+    box(860, 2110, 80, 80),    // 2층: 망원경
+    box(2250, 2050, 150, 60),  // 2층: 화분대
+  ],
+  stairs: [
+    { id: 'st1', x: 1460, y: 990, to: 'st2' },
+    { id: 'st2', x: 900, y: 1990, to: 'st1' },
+    { id: 'st3', x: 2250, y: 860, to: 'st4' },
+    { id: 'st4', x: 2330, y: 2320, to: 'st3' },
   ],
   stations: [
     { id: 'e1', room: 'engine', name: '엔진 연료 넣기', type: 'hold', x: 380, y: 470 },
@@ -85,6 +98,10 @@ MAPS.ship = {
     { id: 'o1', room: 'oxy', name: '산소 필터 청소', type: 'hold', x: 800, y: 1500 },
     { id: 's1', room: 'storage', name: '화물 번호 정리', type: 'sequence', x: 1500, y: 1340 },
     { id: 's2', room: 'storage', name: '화물 전선 연결', type: 'wires', x: 1120, y: 1520 },
+    { id: 'u1', room: 'deck', name: '별자리 순서 맞추기', type: 'sequence', x: 720, y: 2150 },
+    { id: 'u2', room: 'quarters', name: '침대 정리하기', type: 'hold', x: 1560, y: 1990 },
+    { id: 'u3', room: 'garden', name: '화분에 물 주기', type: 'hold', x: 2200, y: 1950 },
+    { id: 'u4', room: 'garden', name: '씨앗 심기', type: 'wires', x: 2460, y: 2150 },
   ],
   button: { x: 1260, y: 800 },
   vents: [
@@ -123,8 +140,11 @@ MAPS.ship = {
 MAPS.sea = {
   id: 'sea', name: '해저 연구기지', icon: '🐠', bg: '#021019', dots: '120,200,255',
   wall: '#4f8fa8', wallIn: '#1f4a5c', floor: '#163240',
-  w: 2700, h: 1700,
+  w: 2700, h: 2400, floorY: 1780,
   rooms: [].concat(
+    ROOM('dome', '관측 돔', '#1c3550', OCT(1400, 2150, 480, 420, 100)),
+    ROOM('dorm', '연구원 숙소', '#33304a', [box(500, 1950, 420, 320)]),
+    ROOM('scope', '잠망경실', '#1d4040', [box(2100, 1950, 380, 300)]),
     ROOM('hall', '중앙 광장', '#1f3c46', OCT(1400, 850, 520, 480, 110)),
     ROOM('dock', '잠수정 도크', '#1d3a4a', [box(100, 700, 380, 320)]),
     ROOM('lab', '해양 연구실', '#21364f', OCT(650, 330, 380, 300, 80)),
@@ -156,6 +176,8 @@ MAPS.sea = {
     box(2250, 1080, 90, 120),  // 수족관 → 산소 공급실 (꺾임)
     box(2160, 1150, 180, 80),
     box(2160, 1200, 90, 80),
+    box(920, 2100, 240, 90),   // 2층: 숙소 → 관측 돔
+    box(1640, 2100, 460, 90),  // 2층: 관측 돔 → 잠망경실
   ],
   obstacles: [
     box(2290, 790, 120, 120),  // 수족관 유리 기둥
@@ -163,6 +185,14 @@ MAPS.sea = {
     box(1340, 230, 120, 60),   // 식탁
     box(600, 220, 120, 40),    // 실험대
     box(1450, 1420, 100, 80),  // 발전기
+    box(1360, 2110, 80, 80),   // 2층: 망원경
+    box(560, 2050, 160, 60),   // 2층: 침대
+  ],
+  stairs: [
+    { id: 'st1', x: 1580, y: 910, to: 'st2' },
+    { id: 'st2', x: 1400, y: 1990, to: 'st1' },
+    { id: 'st3', x: 430, y: 860, to: 'st4' },
+    { id: 'st4', x: 540, y: 2230, to: 'st3' },
   ],
   stations: [
     { id: 'd1', room: 'dock', name: '잠수정 연료 넣기', type: 'hold', x: 140, y: 740 },
@@ -183,6 +213,10 @@ MAPS.sea = {
     { id: 'p1', room: 'power', name: '전력 분배', type: 'slider', x: 1220, y: 1500 },
     { id: 'p2', room: 'power', name: '배터리 패턴', type: 'simon', x: 1580, y: 1340 },
     { id: 'o1', room: 'oxy', name: '산소 필터 청소', type: 'hold', x: 2010, y: 1420 },
+    { id: 'u1', room: 'dome', name: '별 관측 기록', type: 'sequence', x: 1220, y: 2150 },
+    { id: 'u2', room: 'dorm', name: '침낭 정리하기', type: 'hold', x: 880, y: 1990 },
+    { id: 'u3', room: 'scope', name: '잠망경 초점 맞추기', type: 'slider', x: 2440, y: 2000 },
+    { id: 'u4', room: 'scope', name: '심해 사진 내려받기', type: 'download', x: 2440, y: 2200 },
   ],
   button: { x: 1400, y: 850 },
   vents: [
@@ -221,8 +255,11 @@ MAPS.sea = {
 MAPS.ice = {
   id: 'ice', name: '얼음 행성 기지', icon: '❄️', bg: '#0a1222', dots: '220,235,255',
   wall: '#a9c4dd', wallIn: '#4d6680', floor: '#2a3a52',
-  w: 2600, h: 2000,
+  w: 2600, h: 2800, floorY: 2080,
   rooms: [].concat(
+    ROOM('tower', '관제탑', '#2a3a5e', OCT(1300, 2450, 520, 460, 110)),
+    ROOM('heat', '난방실', '#4a3326', [box(300, 2250, 420, 340)]),
+    ROOM('snow', '눈 관측소', '#2c4256', [box(1900, 2250, 420, 340)]),
     ROOM('hall', '중앙 돔', '#2e4058', OCT(1300, 1000, 560, 560, 140)),
     ROOM('garage', '설상차 차고', '#33384a', [box(80, 80, 420, 240), box(80, 320, 200, 200)]),
     ROOM('comms', '안테나실', '#2c3350', [box(1100, 60, 400, 120), box(1180, 180, 240, 80)]),
@@ -252,12 +289,22 @@ MAPS.ice = {
     box(380, 1390, 220, 70),   // 의무실
     box(1255, 1620, 90, 60),   // 산소실
     box(2000, 1380, 320, 70),  // 발전기실
+    box(720, 2400, 320, 90),   // 2층: 난방실 → 관제탑
+    box(1560, 2400, 340, 90),  // 2층: 관제탑 → 눈 관측소
   ],
   obstacles: [
     box(120, 120, 180, 100),   // 설상차
     box(2260, 920, 140, 160),  // 엔진 본체
     box(150, 880, 80, 80),     // 상자
     box(2200, 120, 80, 80),    // 얼음 샘플 통
+    box(1260, 2410, 80, 80),   // 2층: 관제 콘솔
+    box(400, 2350, 120, 120),  // 2층: 보일러
+  ],
+  stairs: [
+    { id: 'st1', x: 1540, y: 1000, to: 'st2' },
+    { id: 'st2', x: 1300, y: 2280, to: 'st1' },
+    { id: 'st3', x: 200, y: 380, to: 'st4' },
+    { id: 'st4', x: 340, y: 2550, to: 'st3' },
   ],
   stations: [
     { id: 'g1', room: 'garage', name: '설상차 연료 넣기', type: 'hold', x: 440, y: 120 },
@@ -277,6 +324,10 @@ MAPS.ice = {
     { id: 'o1', room: 'oxy', name: '산소 필터 청소', type: 'hold', x: 1140, y: 1880 },
     { id: 'p1', room: 'power', name: '전력 분배', type: 'slider', x: 2140, y: 1880 },
     { id: 'p2', room: 'power', name: '배터리 패턴', type: 'simon', x: 2480, y: 1880 },
+    { id: 'u1', room: 'tower', name: '레이더 순서 맞추기', type: 'sequence', x: 1100, y: 2450 },
+    { id: 'u2', room: 'heat', name: '보일러 온도 조절', type: 'slider', x: 680, y: 2290 },
+    { id: 'u3', room: 'snow', name: '눈 결정 기억하기', type: 'simon', x: 2280, y: 2290 },
+    { id: 'u4', room: 'snow', name: '기상 자료 내려받기', type: 'download', x: 2280, y: 2550 },
   ],
   button: { x: 1300, y: 1000 },
   vents: [
@@ -336,12 +387,14 @@ const MAP_SCALE = 1.4;
 function scaleMap(m, k) {
   const R = v => Math.round(v * k);
   m.w = R(m.w); m.h = R(m.h);
+  if (m.floorY) m.floorY = R(m.floorY);
   m.rooms.concat(m.corridors, m.obstacles).forEach(r => { r.x = R(r.x); r.y = R(r.y); r.w = R(r.w); r.h = R(r.h); });
-  [m.button].concat(m.stations, m.vents, m.fixes, m.consoles, m.cameras).forEach(p => { p.x = R(p.x); p.y = R(p.y); });
+  [m.button].concat(m.stations, m.vents, m.fixes, m.consoles, m.cameras, m.stairs || []).forEach(p => { p.x = R(p.x); p.y = R(p.y); });
 }
 MAP_IDS.forEach(id => {
   const m = MAPS[id];
   m.obstacles = m.obstacles || [];
+  m.stairs = m.stairs || [];
   // 긴급 버튼이 놓인 탁자도 지나갈 수 없는 가구
   m.obstacles.push(box(m.button.x - 50, m.button.y - 50, 100, 100));
   scaleMap(m, MAP_SCALE);
