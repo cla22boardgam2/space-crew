@@ -161,6 +161,8 @@ async function createEngine(base, myId, onChange) {
     const id = a.pid;
     if (a.type === 'kill') {
       if (HS.phase !== 'playing' || TEAM[id] !== 'impostor' || !isAlive(id)) return;
+      const kd = roleDef(JOB[id]);
+      if (kd && kd.noKill) return;   // 폭탄광은 폭탄으로만 탈락시킬 수 있다
       const t = a.target;
       if (!isAlive(t) || TEAM[t] === 'impostor') return;
       if ((KCD[id] || 0) > now() + 500) return;

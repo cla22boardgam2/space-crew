@@ -424,7 +424,7 @@
       });
       $('tbar').style.width = (S.taskTotal ? S.taskDone / S.taskTotal * 100 : 0) + '%';
     }
-    $('btn-kill').classList.toggle('hidden', !imp || !amAlive());
+    $('btn-kill').classList.toggle('hidden', !imp || !amAlive() || !!(job && job.noKill));
     $('btn-sab').classList.toggle('hidden', !imp);
     $('ghost-banner').classList.toggle('hidden', amAlive());
   }
@@ -636,7 +636,7 @@
       const vw = 600 * MAP_SCALE, vh = 400 * MAP_SCALE, sx = c.x - vw / 2, sy = c.y - vh / 2, k = 480 / vw;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.fillStyle = '#000'; g.fillRect(0, 0, 480, 320);
-      g.drawImage(mapCv, sx, sy, vw, vh, 0, 0, 480, 320);
+      g.drawImage(mapCv, sx * MAP_RES, sy * MAP_RES, vw * MAP_RES, vh * MAP_RES, 0, 0, 480, 320);
       g.setTransform(k, 0, 0, k, -sx * k, -sy * k);
       drawDoors(g, closed);
       if (S.bodies) for (const id in S.bodies) drawBody(g, S.bodies[id].x, S.bodies[id].y, hexOf(id));
@@ -753,7 +753,7 @@
       cd.classList.toggle('hidden', left <= 0 || !alive);
       cd.textContent = left > 0 ? left : '';
       $('btn-kill').disabled = !alive || left > 0 || !near.target;
-      $('btn-kill').classList.toggle('hidden', !alive);
+      $('btn-kill').classList.toggle('hidden', !alive || !!(myJob() && myJob().noKill));
       const sl = Math.ceil(((S.sabReady || 0) - t) / 1000);
       $('sab-cd').classList.toggle('hidden', !(sl > 0) || !!S.sab);
       $('sab-cd').textContent = sl > 0 ? sl : '';
@@ -1049,8 +1049,11 @@
   /* ---------- 그리기 ---------- */
   const cv = $('cv'), ctx = cv.getContext('2d');
   let dpr = 1, W = 0, H = 0;
+  // 화질: 느린 기기에서는 자동으로 낮춘다
+  const Q = { low: false, frame: 16, slowFor: 0 };
+  const MAP_RES = 0.5;   // 맵 그림은 절반 해상도로 저장 (메모리·그리기 시간 절약)
   function resize() {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    dpr = Q.low ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
     W = window.innerWidth; H = window.innerHeight;
     cv.width = W * dpr; cv.height = H * dpr;
   }
@@ -1061,8 +1064,9 @@
   let drawnMap = null;
   function drawStaticMap() {
     drawnMap = MAP_ID;
-    mapCv.width = MAP.w; mapCv.height = MAP.h;
+    mapCv.width = Math.ceil(MAP.w * MAP_RES); mapCv.height = Math.ceil(MAP.h * MAP_RES);
     const g = mapCv.getContext('2d');
+    g.setTransform(MAP_RES, 0, 0, MAP_RES, 0, 0);
     g.fillStyle = MAP.bg; g.fillRect(0, 0, MAP.w, MAP.h);
     for (let i = 0; i < 400; i++) {
       g.fillStyle = 'rgba(' + MAP.dots + ',' + (0.2 + Math.random() * 0.6) + ')';
@@ -1205,7 +1209,7 @@
   // 벽에 가려지는 시야 다각형
   function visionPoly(R, closed) {
     const pts = [];
-    const N = 180;
+    const N = Q.low ? 72 : 120;
     for (let i = 0; i < N; i++) {
       const a = i / N * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
       let d = 0, hit = false;
@@ -1223,10 +1227,11 @@
         };
         let lo = Math.max(0, d - 10), hi = d + 10;
         if (!exact(me.x + dx * lo, me.y + dy * lo)) lo = 0;
-        for (let k = 0; k < 6; k++) {
+        for (let k = 0, kn = Q.low ? 0 : 4; k < kn; k++) {
           const mid = (lo + hi) / 2;
           if (exact(me.x + dx * mid, me.y + dy * mid)) lo = mid; else hi = mid;
         }
+        if (Q.low) lo = d;
         d = Math.min(R, lo + 18); // 벽 표면까지는 보이게
       } else d = R;
       pts.push(me.x + dx * d, me.y + dy * d);
@@ -1251,7 +1256,11 @@
     ctx.save();
     ctx.scale(zoom, zoom);
     ctx.translate(-camX, -camY);
-    ctx.drawImage(mapCv, 0, 0);
+    {
+      const x0 = Math.max(0, camX), y0 = Math.max(0, camY);
+      const x1 = Math.min(MAP.w, camX + W / zoom), y1 = Math.min(MAP.h, camY + H / zoom);
+      if (x1 > x0 && y1 > y0) ctx.drawImage(mapCv, x0 * MAP_RES, y0 * MAP_RES, (x1 - x0) * MAP_RES, (y1 - y0) * MAP_RES, x0, y0, x1 - x0, y1 - y0);
+    }
     drawDoors(ctx, closed);
     const pulse = 0.5 + 0.5 * Math.sin(t / 250);
 
@@ -1433,12 +1442,23 @@
 
   /* ---------- 메인 루프 ---------- */
   let last = performance.now(), hudTimer = 0;
+  // 성능 측정: 한 장면 그리는 시간(ms)의 평균
+  const PERF = { render: 0, n: 0 };
   function loop(t) {
     const dt = Math.min(0.1, (t - last) / 1000);
     last = t;
+    if (joined && S && !Q.low && document.visibilityState === 'visible' && !$('game').classList.contains('hidden')) {
+      Q.frame = Q.frame * 0.95 + dt * 1000 * 0.05;
+      if (Q.frame > 36) { Q.slowFor += dt; if (Q.slowFor > 3) { Q.low = true; resize(); } } else Q.slowFor = 0;
+    }
     if (joined && S) {
       update(dt);
-      if (!$('game').classList.contains('hidden')) render(t);
+      if (!$('game').classList.contains('hidden')) {
+        const t0 = performance.now();
+        render(t);
+        const ms = performance.now() - t0;
+        PERF.render = PERF.n ? PERF.render * 0.9 + ms * 0.1 : ms; PERF.n++;
+      }
       if (panel === 'cams') drawCams();
       if (mapOpen) { mapTimer += dt; if (mapTimer > 0.16) { mapTimer = 0; drawMinimap(); } }
       if (panel === 'admin') drawAdmin();
@@ -1451,7 +1471,7 @@
   requestAnimationFrame(loop);
   // 시험용: 주소에 ?debug 가 있을 때만 순간 이동 등을 쓸 수 있다
   if (new URLSearchParams(location.search).has('debug')) {
-    window.__test = { me, act, tp: (x, y) => { me.x = x; me.y = y; sendPos(true); }, state: () => S, near: () => near, sec: () => SEC, engine: () => engine, base: () => base, pid };
+    window.__test = { me, act, tp: (x, y) => { me.x = x; me.y = y; sendPos(true); }, state: () => S, near: () => near, sec: () => SEC, engine: () => engine, base: () => base, pid, perf: () => PERF, quality: () => Q };
   }
 
   startUpdateCheck();
