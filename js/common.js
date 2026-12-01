@@ -2,7 +2,7 @@
 'use strict';
 
 const GAME = {
-  SPEED: 260,          // 이동 속도 (px/초)
+  SPEED: 290,          // 이동 속도 (px/초)
   RADIUS: 22,          // 캐릭터 충돌 반경
   KILL_RANGE: 110,
   REPORT_RANGE: 140,
@@ -322,8 +322,17 @@ function computeDoors(m) {
   }));
   return doors;
 }
+// 맵 크기 배율: 이 숫자를 키우면 모든 맵이 그만큼 넓어진다 (방·복도·장치 위치가 함께 커짐)
+const MAP_SCALE = 1.4;
+function scaleMap(m, k) {
+  const R = v => Math.round(v * k);
+  m.w = R(m.w); m.h = R(m.h);
+  m.rooms.concat(m.corridors).forEach(r => { r.x = R(r.x); r.y = R(r.y); r.w = R(r.w); r.h = R(r.h); });
+  [m.button].concat(m.stations, m.vents, m.fixes, m.consoles, m.cameras).forEach(p => { p.x = R(p.x); p.y = R(p.y); });
+}
 MAP_IDS.forEach(id => {
   const m = MAPS[id];
+  scaleMap(m, MAP_SCALE);
   m.walk = m.rooms.concat(m.corridors);
   m.doors = computeDoors(m);
 });

@@ -553,7 +553,7 @@
         g.fillStyle = '#fff'; g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.fillText('신호 없음', 240, 168);
         return;
       }
-      const vw = 600, vh = 400, sx = c.x - vw / 2, sy = c.y - vh / 2, k = 480 / vw;
+      const vw = 600 * MAP_SCALE, vh = 400 * MAP_SCALE, sx = c.x - vw / 2, sy = c.y - vh / 2, k = 480 / vw;
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.fillStyle = '#000'; g.fillRect(0, 0, 480, 320);
       g.drawImage(mapCv, sx, sy, vw, vh, 0, 0, 480, 320);
