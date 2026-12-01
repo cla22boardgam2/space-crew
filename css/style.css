@@ -305,3 +305,4 @@ body.host { overflow: auto; user-select: text; }
 .jobs-grid label { display: flex; align-items: center; gap: 6px; background: var(--bg); padding: 6px 8px; border-radius: 10px; font-size: 15px; }
 .jobs-grid label input { width: 20px; height: 20px; }
 .jobs-team { margin-top: 8px; font-weight: 800; font-size: 14px; color: var(--muted); }
+.vcard .silenced { position: absolute; bottom: 4px; left: 8px; font-size: 12px; background: #455a64; border-radius: 99px; padding: 1px 7px; font-weight: 800; }

@@ -28,7 +28,7 @@ async function createEngine(base, myId, onChange) {
   let SET = Object.assign({}, DEFAULT_SETTINGS, (await Net.get(base + '/settings')) || {});
   let P = {}, POS = {};
   let TEAM = {}, JOB = {}, TASKS = {}, ABS = {}, KCD = {};
-  let mem = { bomb: null, killedSince: [], lastKillers: [], collected: {} };
+  let mem = { bomb: null, killedSince: [], lastKillers: [], collected: {}, shields: {}, deaths: {}, silUsed: {} };
   let alive = true;
   const unsubs = [];
   if (HS.map) setMap(HS.map);
@@ -40,6 +40,7 @@ async function createEngine(base, myId, onChange) {
     }
     mem = Object.assign(mem, (await Net.get(base + '/engine')) || {});
     mem.killedSince = mem.killedSince || []; mem.lastKillers = mem.lastKillers || []; mem.collected = mem.collected || {};
+    mem.shields = mem.shields || {}; mem.deaths = mem.deaths || {}; mem.silUsed = mem.silUsed || {};
   }
 
   const changed = () => { if (alive && onChange) onChange(); };
@@ -61,7 +62,7 @@ async function createEngine(base, myId, onChange) {
   const api = {
     get HS() { return HS; }, get mem() { return mem; },
     now, isAlive, name, note, secret, saveMem, save, canReach,
-    teamOf: id => TEAM[id], jobOf: id => JOB[id], pos: id => POS[id],
+    teamOf: id => TEAM[id], jobOf: id => JOB[id], pos: id => POS[id], colorOf: id => (P[id] || {}).color,
     totalPlayers: () => Object.keys(HS.alive || {}).length,
     kill: (victim, killer, opts) => killPlayer(victim, killer, opts),
     autoReport: (killer, victim) => { if (HS.phase === 'playing') startMeeting('report', killer, victim); },
@@ -101,8 +102,17 @@ async function createEngine(base, myId, onChange) {
   // 탈락 처리 (일반 탈락, 보안요원, 폭탄 모두 여기로)
   function killPlayer(victim, killer, opts) {
     opts = opts || {};
-    if (!isAlive(victim) || HS.phase !== 'playing') return;
+    if (!isAlive(victim) || HS.phase !== 'playing') return false;
+    // 수호대원의 보호막: 다른 사람의 공격을 한 번 막는다
+    if (killer && !opts.self && mem.shields[victim]) {
+      const g = mem.shields[victim];
+      delete mem.shields[victim];
+      saveMem();
+      note(g, '🛡 보호막이 ' + name(victim) + '님을 노린 공격을 막아 냈어요!');
+      return false;
+    }
     HS.alive[victim] = false;
+    mem.deaths[victim] = { t: now(), killer: opts.self ? null : (killer || null) };
     const p = POS[victim] || (killer && POS[killer]) || MAP.button;
     HS.bodies = HS.bodies || {};
     HS.bodies[victim] = { x: p.x, y: p.y };
@@ -116,10 +126,11 @@ async function createEngine(base, myId, onChange) {
     if (mem.bomb && mem.bomb.holder === victim) clearBomb(); // 폭탄을 든 사람이 다른 이유로 탈락하면 폭탄은 사라진다
     if (HS.disguise) delete HS.disguise[victim];
     saveMem();
-    if (checkWin()) return;
+    if (checkWin()) return true;
     const def = roleDef(JOB[victim]);
     if (def && def.onDeath) def.onDeath(api, victim, killer);
     if (HS.phase === 'playing') save();
+    return true;
   }
 
   function clearBomb() {
@@ -243,16 +254,21 @@ async function createEngine(base, myId, onChange) {
       if (now() < m.discussEnd - 500) return;
       HS.votes = HS.votes || {};
       if (HS.votes[id]) return;
+      if (HS.silenced && HS.silenced[id]) return;   // 침묵술사에게 침묵당함
       if (a.target !== 'skip' && !isAlive(a.target)) return;
       HS.votes[id] = a.target;
-      const aliveIds = Object.keys(HS.alive).filter(x => isAlive(x) && P[x] && P[x].online !== false);
+      const aliveIds = Object.keys(HS.alive).filter(x => isAlive(x) && P[x] && P[x].online !== false && !(HS.silenced && HS.silenced[x]));
       if (aliveIds.every(x => HS.votes[x])) endVoting(); else save();
     }
   }
 
+  function sabCooldownMs() {
+    const hacker = Object.keys(JOB).some(id => isAlive(id) && roleDef(JOB[id]) && roleDef(JOB[id]).sabHalf);
+    return SAB_COOLDOWN_SEC * 1000 * (hacker ? 0.5 : 1);
+  }
   function clearSab() {
     HS.sab = null;
-    HS.sabReady = now() + SAB_COOLDOWN_SEC * 1000;
+    HS.sabReady = now() + sabCooldownMs();
     save();
   }
 
@@ -262,6 +278,9 @@ async function createEngine(base, myId, onChange) {
     HS.sab = null;
     HS.doors = null;
     HS.disguise = null;     // 변신은 회의 때 풀린다
+    HS.invis = null;        // 투명도 풀린다
+    HS.silenced = null;     // 침묵은 회의마다 새로
+    mem.shields = {};       // 보호막은 다음 회의 전까지만
     clearBomb();            // 폭탄은 터지지 않고 사라진다
     mem.lastKillers = mem.killedSince.slice();   // 탐정은 '지난 회의 이후'를 조사
     mem.killedSince = [];
@@ -281,8 +300,10 @@ async function createEngine(base, myId, onChange) {
     let skip = 0;
     const votes = HS.votes || {};
     for (const v in votes) {
-      if (votes[v] === 'skip') skip++;
-      else counts[votes[v]] = (counts[votes[v]] || 0) + 1;
+      const def = roleDef(JOB[v]);
+      const w = (def && def.voteWeight) || 1;     // 함장은 2표
+      if (votes[v] === 'skip') skip += w;
+      else counts[votes[v]] = (counts[votes[v]] || 0) + w;
     }
     let top = null, topN = 0, tie = false;
     for (const id in counts) {
@@ -306,7 +327,7 @@ async function createEngine(base, myId, onChange) {
 
   function finishEject() {
     const ejected = HS.eject && HS.eject.target;
-    HS.meeting = null; HS.votes = null; HS.eject = null;
+    HS.meeting = null; HS.votes = null; HS.eject = null; HS.silenced = null;
     HS.phase = 'playing';
     // 중립 단독 승리(예: 관종 외계인 추방)를 다른 승리보다 먼저 판정
     if (ejected) {
@@ -328,7 +349,7 @@ async function createEngine(base, myId, onChange) {
     const reveal = {};
     Object.keys(TEAM).forEach(id => { reveal[id] = { team: TEAM[id], job: JOB[id] }; });
     HS.reveal = reveal;
-    HS.meeting = null; HS.votes = null; HS.bodies = null; HS.sab = null; HS.doors = null; HS.disguise = null;
+    HS.meeting = null; HS.votes = null; HS.bodies = null; HS.sab = null; HS.doors = null; HS.disguise = null; HS.invis = null; HS.silenced = null;
     clearBomb();
     save();
     changed();
@@ -385,7 +406,7 @@ async function createEngine(base, myId, onChange) {
     neus.forEach((id, i) => { TEAM[id] = 'neutral'; JOB[id] = neuJobs[i]; });
     crews.forEach((id, i) => { TEAM[id] = 'crew'; JOB[id] = crewJobs[i]; });
 
-    mem = { bomb: null, killedSince: [], lastKillers: [], collected: {}, done: {} };
+    mem = { bomb: null, killedSince: [], lastKillers: [], collected: {}, done: {}, shields: {}, deaths: {}, silUsed: {} };
     const t = now();
     const secret = {};
     const taskN = Math.min(SET.tasks, MAP.stations.length);
@@ -426,7 +447,7 @@ async function createEngine(base, myId, onChange) {
 
   function toLobby() {
     HS = { phase: 'lobby', round: HS.round || 0 };
-    mem = { bomb: null, killedSince: [], lastKillers: [], collected: {} };
+    mem = { bomb: null, killedSince: [], lastKillers: [], collected: {}, shields: {}, deaths: {}, silUsed: {} };
     Net.remove(base + '/secret');
     Net.remove(base + '/engine');
     save();
@@ -462,6 +483,11 @@ async function createEngine(base, myId, onChange) {
         clearBomb();
         if (isAlive(holder)) killPlayer(holder, owner, { bomb: true });
         changed();
+      }
+      if (HS.invis) {
+        let dirty = false;
+        for (const id in HS.invis) if (HS.invis[id] <= t) { delete HS.invis[id]; dirty = true; }
+        if (dirty) save();
       }
       // 끝난 변신 정리
       if (HS.disguise) {

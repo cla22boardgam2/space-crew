@@ -9,8 +9,8 @@ registerRole({
     if (!api.canReach(me, t)) return false;
     const def = roleDef(api.jobOf(t));
     if (api.teamOf(t) === 'impostor' || (def && def.harmful)) {
-      api.kill(t, me);
-      api.note(me, '🎯 체포 성공! ' + api.name(t) + '님은 ' + (api.teamOf(t) === 'impostor' ? '배신자' : '해로운 중립') + '였어요.');
+      if (api.kill(t, me)) api.note(me, '🎯 체포 성공! ' + api.name(t) + '님은 ' + (api.teamOf(t) === 'impostor' ? '배신자' : '해로운 중립') + '였어요.');
+      else api.note(me, '🛡 무언가가 체포를 막았어요!');
     } else {
       api.note(me, '😢 ' + api.name(t) + '님은 배신자가 아니었어요. 보안요원이 탈락했어요.');
       api.kill(me, null, { self: true });
