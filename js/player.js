@@ -496,6 +496,9 @@
     me.x = near.vent.x; me.y = near.vent.y;
     sendPos(true); stopJoy(); renderVentUI();
   };
+  function renderSoundBtn() { $('btn-sound').textContent = Sound.on ? '🔊' : '🔇'; }
+  $('btn-sound').onclick = () => { Sound.toggle(); renderSoundBtn(); toast(Sound.on ? '🔊 소리·진동 켜짐' : '🔇 소리·진동 꺼짐'); };
+  renderSoundBtn();
   $('btn-map').onclick = () => {
     mapOpen = !mapOpen;
     $('minimap').classList.toggle('hidden', !mapOpen);
@@ -690,7 +693,30 @@
     g.setTransform(1, 0, 0, 1, 0, 0);
   }
 
+  // 폭탄 소리: 받으면 경고음, 남은 시간에 맞춰 째깍(5초부터 빠르게, 3초부터 더 빠르게), 넘기면 슉, 터지면 펑
+  let bombSnd = null;
+  function bombSound(bomb, t) {
+    if (bomb) {
+      if (!bombSnd || bombSnd.until !== bomb.until) { bombSnd = { until: bomb.until, next: t + 600 }; Sound.alarm(); }
+      const left = bomb.until - t;
+      if (t >= bombSnd.next && left > 0) {
+        const urgent = left <= 3000;
+        Sound.tick(urgent);
+        if (urgent) Sound.vibrate(40);
+        bombSnd.next = t + (left > 5000 ? 1000 : left > 3000 ? 500 : 250);
+      }
+      $('bomb-alert').classList.toggle('urgent', left <= 3000);
+    } else if (bombSnd) {
+      // 터질 시간이 되어서 없어졌으면 폭발, 그 전에 없어졌으면 넘긴 것
+      if (t >= bombSnd.until - 800) Sound.boom(); else Sound.whoosh();
+      bombSnd = null;
+      $('bomb-alert').classList.remove('urgent');
+    }
+  }
+
   function updateNear() {
+    const myP = S && S.players && S.players[pid];
+    bombSound(S && S.phase === 'playing' && inGame() && SEC && SEC.bomb && !(myP && myP.dead) ? SEC.bomb : null, Net.now());
     if (!S || S.phase !== 'playing' || !inGame()) {
       // 게임 중이 아니면 폭탄·능력 표시를 치운다
       $('bomb-alert').classList.add('hidden');

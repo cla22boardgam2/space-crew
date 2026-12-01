@@ -313,3 +313,7 @@ body.host { overflow: auto; user-select: text; }
 
 /* 맵 이벤트 알림 */
 #event-alert { top: 166px; left: 50%; transform: translateX(-50%); background: #4a2c6aee; border: 2px solid #ce93d8; color: #fff; padding: 8px 18px; border-radius: 14px; font-weight: 900; font-size: 17px; text-align: center; max-width: 90%; }
+
+/* 폭탄 3초 전: 더 빨리 깜빡이고 커졌다 작아졌다 */
+#bomb-alert.urgent { background: #d50000ee; animation: blink 0.25s infinite, bombPulse 0.25s infinite; }
+@keyframes bombPulse { 50% { transform: translateX(-50%) scale(1.12); } }
