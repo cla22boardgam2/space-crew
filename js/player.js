@@ -1051,9 +1051,9 @@
   let dpr = 1, W = 0, H = 0;
   // 화질: 느린 기기에서는 자동으로 낮춘다
   const Q = { low: false, frame: 16, slowFor: 0 };
-  const MAP_RES = 0.5;   // 맵 그림은 절반 해상도로 저장 (메모리·그리기 시간 절약)
+  const MAP_RES = 1;     // 맵 그림 해상도 (1 = 원래 화질)
   function resize() {
-    dpr = Q.low ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
+    dpr = Math.min(2, window.devicePixelRatio || 1);
     W = window.innerWidth; H = window.innerHeight;
     cv.width = W * dpr; cv.height = H * dpr;
   }
@@ -1209,7 +1209,7 @@
   // 벽에 가려지는 시야 다각형
   function visionPoly(R, closed) {
     const pts = [];
-    const N = Q.low ? 72 : 120;
+    const N = 180;
     for (let i = 0; i < N; i++) {
       const a = i / N * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a);
       let d = 0, hit = false;
@@ -1227,11 +1227,10 @@
         };
         let lo = Math.max(0, d - 10), hi = d + 10;
         if (!exact(me.x + dx * lo, me.y + dy * lo)) lo = 0;
-        for (let k = 0, kn = Q.low ? 0 : 4; k < kn; k++) {
+        for (let k = 0; k < 6; k++) {
           const mid = (lo + hi) / 2;
           if (exact(me.x + dx * mid, me.y + dy * mid)) lo = mid; else hi = mid;
         }
-        if (Q.low) lo = d;
         d = Math.min(R, lo + 18); // 벽 표면까지는 보이게
       } else d = R;
       pts.push(me.x + dx * d, me.y + dy * d);
@@ -1447,10 +1446,6 @@
   function loop(t) {
     const dt = Math.min(0.1, (t - last) / 1000);
     last = t;
-    if (joined && S && !Q.low && document.visibilityState === 'visible' && !$('game').classList.contains('hidden')) {
-      Q.frame = Q.frame * 0.95 + dt * 1000 * 0.05;
-      if (Q.frame > 36) { Q.slowFor += dt; if (Q.slowFor > 3) { Q.low = true; resize(); } } else Q.slowFor = 0;
-    }
     if (joined && S) {
       update(dt);
       if (!$('game').classList.contains('hidden')) {
