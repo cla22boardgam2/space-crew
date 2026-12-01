@@ -10,7 +10,7 @@ const GAME = {
   BUTTON_RANGE: 120,
   VISION_CREW: 330,
   VISION_IMP: 460,
-  MAX_PLAYERS: 10,
+  MAX_PLAYERS: 14,
   MIN_PLAYERS: 3,
 };
 
@@ -22,7 +22,7 @@ const DEFAULT_SETTINGS = {
   vote: 30,
   confirmEject: true,
   anonymousVotes: false,
-  maxPlayers: 10,
+  maxPlayers: 14,
   map: 'ship',
 };
 
@@ -39,6 +39,8 @@ const COLORS = [
   { id: 'white', name: '흰색', hex: '#eceff1' },
   { id: 'lime', name: '연두', hex: '#c0ca33' },
   { id: 'navy', name: '남색', hex: '#3949ab' },
+  { id: 'gray', name: '회색', hex: '#90a4ae' },
+  { id: 'teal', name: '청록', hex: '#00897b' },
 ];
 function colorHex(id) { const c = COLORS.find(c => c.id === id); return c ? c.hex : '#9e9e9e'; }
 function colorName(id) { const c = COLORS.find(c => c.id === id); return c ? c.name : ''; }
@@ -306,6 +308,9 @@ MAPS.ice = {
 
 const MAP_IDS = ['ship', 'sea', 'ice'];
 
+// 인원에 따라 허용하는 배신자 수: 6명 이하 1명, 7~9명 2명, 10명 이상 3명
+function maxImpostors(n) { return n >= 10 ? 3 : n >= 7 ? 2 : 1; }
+
 // 방과 복도가 만나는 곳마다 잠글 수 있는 문을 만든다
 function computeDoors(m) {
   const doors = [], T = 16;
@@ -410,7 +415,8 @@ function roomAt(x, y) {
 // 회의 후 중앙 홀 탁자 주변 자리
 function spawnSlot(i, n) {
   const a = (i / Math.max(1, n)) * Math.PI * 2 - Math.PI / 2;
-  return { x: MAP.button.x + Math.cos(a) * 160, y: MAP.button.y + Math.sin(a) * 120 };
+  const big = n > 10 ? 1.25 : 1;
+  return { x: MAP.button.x + Math.cos(a) * 200 * big, y: MAP.button.y + Math.sin(a) * 150 * big };
 }
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
 function shuffle(arr) {

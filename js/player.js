@@ -320,7 +320,11 @@
     if (owner && engine) {
       const s = engine.settings;
       ['impostors', 'tasks', 'discuss', 'map'].forEach(k => { const e = $('o-' + k); if (document.activeElement !== e) e.value = String(s[k]); });
-      $('btn-start').disabled = ids.filter(id => P[id].online !== false).length < GAME.MIN_PLAYERS;
+      const onlineN = ids.filter(id => P[id].online !== false).length;
+      $('btn-start').disabled = onlineN < GAME.MIN_PLAYERS;
+      const realImp = Math.max(1, Math.min(s.impostors, maxImpostors(onlineN)));
+      $('imp-hint').textContent = '지금 ' + onlineN + '명 → 배신자 ' + realImp + '명으로 시작해요' +
+        (realImp < s.impostors ? ' (배신자 ' + s.impostors + '명은 ' + (s.impostors === 3 ? 10 : 7) + '명 이상일 때 가능)' : '') + ' · 최대 ' + GAME.MAX_PLAYERS + '명';
     }
     const list = $('lb-list');
     list.innerHTML = '';

@@ -247,8 +247,7 @@ async function createEngine(base, myId, onChange) {
 
     const mapId = SET.map === 'random' ? MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)] : (MAPS[SET.map] ? SET.map : 'ship');
     setMap(mapId);
-    let impN = Math.max(1, Math.min(SET.impostors, Math.floor((ids.length - 1) / 2)));
-    if (ids.length <= 5) impN = 1;
+    const impN = Math.max(1, Math.min(SET.impostors, maxImpostors(ids.length)));
     const imps = shuffle(ids).slice(0, impN);
     ROLES = {}; TASKS = {};
     const secret = {};
