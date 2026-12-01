@@ -102,9 +102,75 @@ const HATS = [
 
 function roomName(id) { const r = MAP.rooms.find(r => r.id === id); return r ? r.name : ''; }
 function stationById(id) { return MAP.stations.find(s => s.id === id); }
-function inWalk(x, y) {
-  for (const r of MAP.walk) if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return true;
+/* ---------- 모양 (방: 둥근 사각형·원·타원 / 복도: 굵은 곡선) ---------- */
+// 방 모양 s 안에 점이 있는지
+function shapeHas(s, x, y) {
+  if (s.rx != null) { const a = (x - s.cx) / s.rx, b = (y - s.cy) / s.ry; return a * a + b * b <= 1; }
+  if (s.cx != null) { const a = x - s.cx, b = y - s.cy; return a * a + b * b <= s.r * s.r; }
+  if (x < s.x || x > s.x + s.w || y < s.y || y > s.y + s.h) return false;
+  const r = s.r || 0;
+  if (!r) return true;
+  const cx = Math.max(s.x + r, Math.min(s.x + s.w - r, x)), cy = Math.max(s.y + r, Math.min(s.y + s.h - r, y));
+  const a = x - cx, b = y - cy;
+  return a * a + b * b <= r * r;
+}
+// 복도(굵기 w 인 선) 안에 점이 있는지
+function pathHas(c, x, y) {
+  const r2 = (c.w / 2) * (c.w / 2), p = c.pts;
+  for (let i = 0; i < p.length - 1; i++) {
+    const ax = p[i][0], ay = p[i][1], bx = p[i + 1][0], by = p[i + 1][1];
+    const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    let t = L ? ((x - ax) * dx + (y - ay) * dy) / L : 0;
+    t = Math.max(0, Math.min(1, t));
+    const ex = ax + dx * t - x, ey = ay + dy * t - y;
+    if (ex * ex + ey * ey <= r2) return true;
+  }
   return false;
+}
+// 맵 m 에서 걸을 수 있는 곳인지 (느린 계산 — 맵을 준비할 때 격자로 미리 계산해 둔다)
+function walkRaw(m, x, y) {
+  for (const s of m.rooms) if (shapeHas(s, x, y)) return true;
+  for (const c of m.corridors) if (pathHas(c, x, y)) return true;
+  return false;
+}
+const GRID = 8;
+function buildGrid(m) {
+  const W = Math.ceil(m.w / GRID), H = Math.ceil(m.h / GRID);
+  const g = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) g[y * W + x] = walkRaw(m, x * GRID + GRID / 2, y * GRID + GRID / 2) ? 1 : 0;
+  m.grid = g; m.gridW = W; m.gridH = H;
+}
+function inWalk(x, y) {
+  const gx = Math.floor(x / GRID), gy = Math.floor(y / GRID);
+  if (gx < 0 || gy < 0 || gx >= MAP.gridW || gy >= MAP.gridH) return false;
+  return MAP.grid[gy * MAP.gridW + gx] === 1;
+}
+// 방 모양을 그리기 위한 경로 (e 만큼 넓혀서)
+function shapePath(g, s, e) {
+  e = e || 0;
+  g.beginPath();
+  if (s.rx != null) g.ellipse(s.cx, s.cy, s.rx + e, s.ry + e, 0, 0, Math.PI * 2);
+  else if (s.cx != null) g.arc(s.cx, s.cy, s.r + e, 0, Math.PI * 2);
+  else rrect(g, s.x - e, s.y - e, s.w + 2 * e, s.h + 2 * e, Math.max(1, Math.min((s.r || 0) + e, (s.w + 2 * e) / 2, (s.h + 2 * e) / 2)));
+}
+function corridorPath(g, c) {
+  g.beginPath();
+  c.pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]));
+  if (c.closed) g.closePath();
+}
+// 걸을 수 있는 곳 전체를 한 색으로 칠하기 (e 만큼 넓혀서: 벽 그릴 때 사용)
+function paintWalk(g, m, color, e) {
+  e = e || 0;
+  g.save();
+  g.fillStyle = color; g.strokeStyle = color; g.lineCap = 'round'; g.lineJoin = 'round';
+  m.corridors.forEach(c => { corridorPath(g, c); g.lineWidth = c.w + 2 * e; g.stroke(); });
+  m.rooms.forEach(s => { shapePath(g, s, e); g.fill(); });
+  g.restore();
+}
+function shapeBox(s) {
+  if (s.rx != null) return { x: s.cx - s.rx, y: s.cy - s.ry, w: s.rx * 2, h: s.ry * 2 };
+  if (s.cx != null) return { x: s.cx - s.r, y: s.cy - s.r, w: s.r * 2, h: s.r * 2 };
+  return { x: s.x, y: s.y, w: s.w, h: s.h };
 }
 function inRect(x, y, r) { return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
 // closed: 지금 잠긴 문 목록
@@ -149,7 +215,7 @@ function stairLanding(st) {
 // 몇 층인지 (맵 아래쪽 floorY 아래는 2층)
 function floorAt(y) { return MAP.floorY && y > MAP.floorY ? 2 : 1; }
 function roomAt(x, y) {
-  for (const r of MAP.rooms) if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r;
+  for (const r of MAP.rooms) if (shapeHas(r, x, y)) return r;
   return null;
 }
 // 회의 후 중앙 홀 탁자 주변 자리

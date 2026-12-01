@@ -143,7 +143,8 @@
     Object.keys(others).forEach(k => delete others[k]);
     lastRound = null; lastMeetingId = null; wasAlive = null; venting = null;
     Tasks.close(); closePanel();
-    ['ov-role', 'ov-dead', 'ov-meeting', 'ov-eject', 'ov-end', 'ov-map'].forEach(o => overlay(o, false));
+    ['ov-role', 'ov-dead', 'ov-meeting', 'ov-eject', 'ov-end'].forEach(o => overlay(o, false));
+    closeMinimap();
     show('screen-join');
     if (msg) message(msg);
   }
@@ -276,7 +277,7 @@
       if (S.meeting.id !== lastMeetingId) {
         lastMeetingId = S.meeting.id;
         Tasks.close(); closePanel(); fixing = null; venting = null;
-        overlay('ov-map', false);
+        closeMinimap();
         overlay('ov-dead', false);
         placeAtSpawn();
         selVote = null;
@@ -483,8 +484,11 @@
     me.x = near.vent.x; me.y = near.vent.y;
     sendPos(true); stopJoy(); renderVentUI();
   };
-  $('btn-map').onclick = () => { drawMinimap(); overlay('ov-map', true); };
-  $('ov-map').onclick = () => overlay('ov-map', false);
+  $('btn-map').onclick = () => {
+    mapOpen = !mapOpen;
+    $('minimap').classList.toggle('hidden', !mapOpen);
+    if (mapOpen) drawMinimap();
+  };
 
   function renderVentUI() {
     const ui = $('vent-ui');
@@ -656,8 +660,7 @@
     g.fillStyle = '#0b1226'; g.fillRect(0, 0, cv2.width, cv2.height);
     if (commsDown()) { g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.fillText('📡 통신 장애로 볼 수 없어요', cv2.width / 2, cv2.height / 2); return; }
     g.setTransform(k, 0, 0, ky, 0, 0);
-    g.fillStyle = '#2a3552';
-    MAP.walk.forEach(r => g.fillRect(r.x, r.y, r.w, r.h));
+    paintWalk(g, MAP, '#2a3552', 0);
     const count = {};
     const add = (x, y) => { const r = roomAt(x, y); if (r) count[r.id] = (count[r.id] || 0) + 1; };
     for (const id in others) if (S.alive[id] && !others[id].v) add(others[id].x, others[id].y);
@@ -1067,20 +1070,27 @@
       if (MAP_ID === 'sea') { g.beginPath(); g.arc(Math.random() * MAP.w, Math.random() * MAP.h, s * 1.6, 0, Math.PI * 2); g.fill(); }
       else g.fillRect(Math.random() * MAP.w, Math.random() * MAP.h, s, s);
     }
-    g.fillStyle = MAP.wall;
-    MAP.walk.forEach(r => g.fillRect(r.x - 16, r.y - 16, r.w + 32, r.h + 32));
-    g.fillStyle = MAP.wallIn;
-    MAP.walk.forEach(r => g.fillRect(r.x - 10, r.y - 10, r.w + 20, r.h + 20));
-    MAP.corridors.forEach(r => { g.fillStyle = MAP.floor; g.fillRect(r.x, r.y, r.w, r.h); });
+    // 벽 바깥 빛 → 벽 → 벽 안쪽 → 복도 바닥 → 복도 가운데 줄 → 방 바닥
+    paintWalk(g, MAP, 'rgba(' + MAP.dots + ',.08)', 34);
+    paintWalk(g, MAP, MAP.wall, 18);
+    paintWalk(g, MAP, MAP.wallIn, 11);
+    g.save();
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    MAP.corridors.forEach(c => { corridorPath(g, c); g.strokeStyle = MAP.floor; g.lineWidth = c.w; g.stroke(); });
+    g.setLineDash([26, 18]);
+    MAP.corridors.forEach(c => { corridorPath(g, c); g.strokeStyle = 'rgba(255,214,0,.13)'; g.lineWidth = 6; g.stroke(); });
+    g.restore();
     MAP.rooms.forEach(r => {
-      g.fillStyle = r.tint; g.fillRect(r.x, r.y, r.w, r.h);
+      shapePath(g, r, 0); g.fillStyle = r.tint; g.fill();
+      g.save();
+      shapePath(g, r, 0); g.clip();
+      const b = shapeBox(r);
       g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 2;
-      for (let x = r.x; x < r.x + r.w; x += 50) { g.beginPath(); g.moveTo(x, r.y); g.lineTo(x, r.y + r.h); g.stroke(); }
-      for (let y = r.y; y < r.y + r.h; y += 50) { g.beginPath(); g.moveTo(r.x, y); g.lineTo(r.x + r.w, y); g.stroke(); }
-    });
-    MAP.corridors.forEach(r => {
-      g.fillStyle = 'rgba(255,214,0,.12)';
-      if (r.w > r.h) g.fillRect(r.x, r.y + r.h / 2 - 3, r.w, 6); else g.fillRect(r.x + r.w / 2 - 3, r.y, 6, r.h);
+      for (let x = b.x; x < b.x + b.w; x += 50) { g.beginPath(); g.moveTo(x, b.y); g.lineTo(x, b.y + b.h); g.stroke(); }
+      for (let y = b.y; y < b.y + b.h; y += 50) { g.beginPath(); g.moveTo(b.x, y); g.lineTo(b.x + b.w, y); g.stroke(); }
+      // 가장자리 안쪽 그림자로 둥근 느낌
+      shapePath(g, r, 0); g.lineWidth = 26; g.strokeStyle = 'rgba(0,0,0,.18)'; g.stroke();
+      g.restore();
     });
     // 문틀
     g.fillStyle = 'rgba(160,175,205,.25)';
@@ -1098,7 +1108,9 @@
       g.beginPath(); g.arc(o.x + o.w - 14, o.y + 14, 5, 0, Math.PI * 2); g.fill();
     });
     g.font = 'bold 30px sans-serif'; g.textBaseline = 'top';
-    MAP.labels.forEach(r => { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillText(r.name, r.x + 16, r.y + 12); });
+    g.textAlign = 'center';
+    MAP.labels.forEach(r => { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillText(r.name, r.x + r.w / 2, r.y + Math.max(16, r.h * 0.12)); });
+    g.textAlign = 'left';
     MAP.stations.forEach(s => {
       g.fillStyle = '#1b2236'; rrect(g, s.x - 28, s.y - 22, 56, 44, 8); g.fill();
       g.strokeStyle = '#8fa3c8'; g.lineWidth = 3; g.stroke();
@@ -1161,9 +1173,9 @@
     g.setTransform(k, 0, 0, k, (c.width - m.w * k) / 2, (c.height - m.h * k) / 2);
     g.fillStyle = m.bg; g.fillRect(0, 0, m.w, m.h);
     g.fillStyle = m.wall;
-    m.walk.forEach(r => g.fillRect(r.x - 16, r.y - 16, r.w + 32, r.h + 32));
-    m.corridors.forEach(r => { g.fillStyle = m.floor; g.fillRect(r.x, r.y, r.w, r.h); });
-    m.rooms.forEach(r => { g.fillStyle = r.tint; g.fillRect(r.x, r.y, r.w, r.h); });
+    paintWalk(g, m, m.wall, 20);
+    paintWalk(g, m, m.floor, 0);
+    m.rooms.forEach(r => { shapePath(g, r, 0); g.fillStyle = r.tint; g.fill(); });
     g.fillStyle = m.wallIn;
     m.obstacles.forEach(o => g.fillRect(o.x, o.y, o.w, o.h));
     g.fillStyle = '#ff5252'; g.beginPath(); g.arc(m.button.x, m.button.y, 40, 0, Math.PI * 2); g.fill();
@@ -1203,11 +1215,17 @@
         d = nd;
       }
       if (hit) {
-        // 벽에 닿은 지점을 더 정확하게 찾기
-        let lo = d, hi = d + 10;
-        for (let k = 0; k < 4; k++) {
+        // 벽에 닿은 지점을 정확한 모양으로 다시 찾아서 둥근 벽을 매끄럽게
+        const exact = (x, y) => {
+          if (!walkRaw(MAP, x, y)) return false;
+          if (closed) for (const c of closed) if (inRect(x, y, c)) return false;
+          return true;
+        };
+        let lo = Math.max(0, d - 10), hi = d + 10;
+        if (!exact(me.x + dx * lo, me.y + dy * lo)) lo = 0;
+        for (let k = 0; k < 6; k++) {
           const mid = (lo + hi) / 2;
-          if (seeThrough(me.x + dx * mid, me.y + dy * mid, closed)) lo = mid; else hi = mid;
+          if (exact(me.x + dx * mid, me.y + dy * mid)) lo = mid; else hi = mid;
         }
         d = Math.min(R, lo + 18); // 벽 표면까지는 보이게
       } else d = R;
@@ -1356,23 +1374,28 @@
     }
   }
 
+  // 지도: 게임 화면 위에 반투명하게 띄우고, 켜 둔 채로 움직일 수 있다
+  let mapOpen = false, mapTimer = 0;
+  function closeMinimap() { mapOpen = false; $('minimap').classList.add('hidden'); }
   function drawMinimap() {
     const c = $('map-cv');
-    const maxW = window.innerWidth - 40, maxH = window.innerHeight - 40;
+    const maxW = window.innerWidth * 0.62, maxH = window.innerHeight * 0.72;
     const sc = Math.min(maxW / MAP.w, maxH / MAP.h);
     const d = Math.min(2, window.devicePixelRatio || 1);
-    c.width = MAP.w * sc * d; c.height = MAP.h * sc * d;
+    const cw = Math.round(MAP.w * sc * d), ch = Math.round(MAP.h * sc * d);
+    if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
     c.style.width = MAP.w * sc + 'px'; c.style.height = MAP.h * sc + 'px';
     const g = c.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, c.width, c.height);
     g.setTransform(sc * d, 0, 0, sc * d, 0, 0);
-    g.fillStyle = '#0b1226'; g.fillRect(0, 0, MAP.w, MAP.h);
-    g.fillStyle = '#2a3552';
-    MAP.walk.forEach(r => g.fillRect(r.x, r.y, r.w, r.h));
-    g.fillStyle = '#fff'; g.font = 'bold 42px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = '#121a30';
+    paintWalk(g, MAP, 'rgba(150,180,230,.55)', 10);
+    paintWalk(g, MAP, 'rgba(30,45,80,.72)', 0);
+    g.fillStyle = 'rgba(0,0,0,.35)';
     MAP.obstacles.forEach(o => g.fillRect(o.x, o.y, o.w, o.h));
-    g.fillStyle = '#fff';
-    MAP.labels.forEach(r => g.fillText(r.name, r.x + r.w / 2, r.y + r.h / 2));
+    g.font = 'bold 46px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,.6)'; g.fillStyle = '#fff';
+    MAP.labels.forEach(r => { g.strokeText(r.name, r.x + r.w / 2, r.y + r.h / 2); g.fillText(r.name, r.x + r.w / 2, r.y + r.h / 2); });
     if (SEC && !(commsDown() && !isImp())) (SEC.tasks || []).forEach(sid => {
       if (myDone(sid)) return;
       const s = stationById(sid);
@@ -1395,9 +1418,17 @@
       g.textBaseline = 'middle';
     }
     g.fillStyle = '#ff5252'; g.beginPath(); g.arc(MAP.button.x, MAP.button.y, 18, 0, Math.PI * 2); g.fill();
-    drawCrew(g, me.x, me.y, hexOf(pid), { scale: 1.6, hat: hatOf(pid) });
-    g.fillStyle = '#9aa6c7'; g.font = '30px sans-serif'; g.textAlign = 'left';
-    g.fillText('노랑 = 내 미션 · 빨강 = 고장/긴급 버튼 · 초록 = 카메라/위치판/생체 신호 · 누르면 닫혀요', 30, MAP.h - 40);
+    // 추적자: 추적 중인 사람
+    const tr = SEC && SEC.track;
+    if (tr && tr.until > Net.now() && others[tr.id] && S.alive[tr.id]) {
+      g.fillStyle = '#26c6da'; g.beginPath(); g.arc(others[tr.id].x, others[tr.id].y, 30, 0, Math.PI * 2); g.fill();
+    }
+    // 나 (깜빡이는 테두리)
+    g.strokeStyle = 'rgba(255,255,255,' + (0.5 + 0.5 * Math.sin(performance.now() / 200)) + ')'; g.lineWidth = 10;
+    g.beginPath(); g.arc(me.x, me.y - 20, 70, 0, Math.PI * 2); g.stroke();
+    drawCrew(g, me.x, me.y, hexOf(pid), { scale: 1.8, hat: hatOf(pid) });
+    g.fillStyle = 'rgba(220,230,255,.85)'; g.font = 'bold 34px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.fillText('노랑 = 내 미션 · 빨강 = 고장/긴급 버튼 · 초록 = 카메라/위치판/생체 신호 · 🗺 지도 버튼을 다시 누르면 닫혀요', 30, MAP.h - 30);
   }
 
   /* ---------- 메인 루프 ---------- */
@@ -1409,6 +1440,7 @@
       update(dt);
       if (!$('game').classList.contains('hidden')) render(t);
       if (panel === 'cams') drawCams();
+      if (mapOpen) { mapTimer += dt; if (mapTimer > 0.16) { mapTimer = 0; drawMinimap(); } }
       if (panel === 'admin') drawAdmin();
       hudTimer += dt;
       if (hudTimer > 0.1) { hudTimer = 0; updateNear(); updateMeetingTimer(); }

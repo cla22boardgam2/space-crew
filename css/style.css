@@ -306,3 +306,7 @@ body.host { overflow: auto; user-select: text; }
 .jobs-grid label input { width: 20px; height: 20px; }
 .jobs-team { margin-top: 8px; font-weight: 800; font-size: 14px; color: var(--muted); }
 .vcard .silenced { position: absolute; bottom: 4px; left: 8px; font-size: 12px; background: #455a64; border-radius: 99px; padding: 1px 7px; font-weight: 800; }
+
+/* 반투명 지도: 켜 둔 채로 움직일 수 있게 터치를 통과시킨다 */
+#minimap { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%); pointer-events: none; z-index: 4; }
+#minimap canvas { display: block; border-radius: 18px; background: rgba(6, 10, 24, .38); box-shadow: 0 0 0 2px rgba(160, 190, 240, .35); }
