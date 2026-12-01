@@ -110,6 +110,20 @@
         subs.push(s); notifySoon();
         return () => { s.dead = true; };
       },
+      // 항목이 생기거나 바뀌거나 없어질 때 그 항목만 알려 준다
+      onChildren: (p, h) => {
+        const last = {};
+        const s = { kind: 'value', ps: parts(p), last: undefined, cb: v => {
+          v = v || {};
+          for (const k in v) { const j = JSON.stringify(v[k]); if (!(k in last)) { last[k] = j; h.added && h.added(k, v[k]); } else if (last[k] !== j) { last[k] = j; h.changed && h.changed(k, v[k]); } }
+          for (const k in last) if (!(k in v)) { delete last[k]; h.removed && h.removed(k); }
+        } };
+        const v0 = getAt(store, s.ps);
+        s.last = JSON.stringify(v0);
+        subs.push(s);
+        s.cb(clone(v0));
+        return () => { s.dead = true; };
+      },
       onDisconnectSet: (p, v) => { onDisc.push({ k: 'set', p, v: clone(v) }); },
       onDisconnectRemove: (p) => { onDisc.push({ k: 'set', p, v: null }); },
     };
@@ -133,6 +147,12 @@
       get: (p) => ref(p).get().then(s => s.val()),
       on: (p, cb) => { const r = ref(p); const h = s => cb(s.val()); r.on('value', h); return () => r.off('value', h); },
       onChildAdded: (p, cb) => { const r = ref(p); const h = s => cb(s.key, s.val()); r.on('child_added', h); return () => r.off('child_added', h); },
+      onChildren: (p, hs) => {
+        const r = ref(p);
+        const a = s => hs.added && hs.added(s.key, s.val()), c = s => hs.changed && hs.changed(s.key, s.val()), d = s => hs.removed && hs.removed(s.key);
+        r.on('child_added', a); r.on('child_changed', c); r.on('child_removed', d);
+        return () => { r.off('child_added', a); r.off('child_changed', c); r.off('child_removed', d); };
+      },
       onDisconnectSet: (p, v) => ref(p).onDisconnect().set(clone(v)),
       onDisconnectRemove: (p) => ref(p).onDisconnect().remove(),
     };

@@ -271,7 +271,7 @@ function drawCrew(ctx, x, y, hex, o) {
     ctx.fillStyle = 'rgba(0,0,0,.35)';
     ctx.beginPath(); ctx.ellipse(0, 22, 20, 6, 0, 0, Math.PI * 2); ctx.fill();
     // 다리
-    const lg = o.moving ? Math.sin(t) * 4 : 0;
+    const lg = o.lg != null ? o.lg : (o.moving ? Math.sin(t) * 4 : 0);
     ctx.fillStyle = dark;
     rrect(ctx, -14, 8 + lg, 11, 14, 4); ctx.fill(); ctx.stroke();
     rrect(ctx, 3, 8 - lg, 11, 14, 4); ctx.fill(); ctx.stroke();

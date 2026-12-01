@@ -43,6 +43,13 @@
   const nameOf = id => (P[id] || {}).name || '??';
   const av = (id, size, o) => avatarCanvas(hexOf(id), size, Object.assign({ hat: hatOf(id) }, o || {}));
   const now = () => Net.now();
+  const _txt = new Map();
+  function setText(id, v) {
+    v = String(v);
+    if (_txt.get(id) === v) return;
+    _txt.set(id, v);
+    $(id).textContent = v;
+  }
   function el(tag, cls, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; }
 
   /* ---------- 방장(방을 만든 학생) ---------- */
@@ -187,16 +194,17 @@
       if (!$('ov-dead').classList.contains('hidden')) renderDeadBy();
       if (S && S.phase === 'meeting') renderMeeting();
     }));
-    unsubs.push(Net.on(base + '/pos', v => {
-      POS = v || {};
-      for (const id in POS) {
-        if (id === pid) continue;
-        const p = POS[id];
-        let o = others[id];
-        if (!o) o = others[id] = { x: p.x, y: p.y, walk: 0 };
-        o.tx = p.x; o.ty = p.y; o.f = p.f; o.m = p.m; o.v = p.v || null;
-      }
-      for (const id in others) if (!POS[id]) delete others[id];
+    const onPos = (id, p) => {
+      if (!p) return;
+      POS[id] = p;
+      if (id === pid) return;
+      let o = others[id];
+      if (!o) o = others[id] = { x: p.x, y: p.y, walk: 0 };
+      o.tx = p.x; o.ty = p.y; o.f = p.f; o.m = p.m; o.v = p.v || null;
+    };
+    unsubs.push(Net.onChildren(base + '/pos', {
+      added: onPos, changed: onPos,
+      removed: id => { delete POS[id]; delete others[id]; },
     }));
     unsubs.push(Net.on(base + '/meta', v => {
       const wasClosed = META.closed;
@@ -691,7 +699,7 @@
     near = { button: false, station: null, body: null, target: null, fix: null, console: null, vent: null, stairs: null };
     if (!venting) MAP.stairs.forEach(st => { if (dist(me, st) < GAME.USE_RANGE) near.stairs = st; });
     const fl = floorAt(me.y);
-    $('floor-chip').textContent = fl === 2 ? '🏢 2층' : '🏠 1층';
+    setText('floor-chip', fl === 2 ? '🏢 2층' : '🏠 1층');
     $('floor-chip').classList.toggle('hidden', !MAP.floorY);
     if (alive && dist(me, MAP.button) < GAME.BUTTON_RANGE && !(S.emergencyUsed && S.emergencyUsed[pid])) {
       near.button = true;
@@ -743,7 +751,7 @@
     else if (near.stairs) { const up = floorAt(near.stairs.y) === 1; ic = up ? '⬆' : '⬇'; lbl = up ? '2층으로' : '1층으로'; can = true; }
     else if (near.station) { ic = '✋'; lbl = '미션'; can = true; }
     else if (near.console) { ic = near.console.id === 'cams' ? '📹' : near.console.id === 'admin' ? '🗺' : '💓'; lbl = near.console.name; can = true; }
-    $('use-ic').textContent = ic; $('use-lbl').textContent = lbl;
+    setText('use-ic', ic); setText('use-lbl', lbl);
     $('btn-use').disabled = !can || !!venting;
     $('btn-report').disabled = !near.body;
     $('btn-report').classList.toggle('hidden', !alive);
@@ -751,12 +759,12 @@
       const left = Math.ceil((((SEC && SEC.kcd) || 0) - t) / 1000);
       const cd = $('kill-cd');
       cd.classList.toggle('hidden', left <= 0 || !alive);
-      cd.textContent = left > 0 ? left : '';
+      setText('kill-cd', left > 0 ? left : '');
       $('btn-kill').disabled = !alive || left > 0 || !near.target;
       $('btn-kill').classList.toggle('hidden', !alive || !!(myJob() && myJob().noKill));
       const sl = Math.ceil(((S.sabReady || 0) - t) / 1000);
       $('sab-cd').classList.toggle('hidden', !(sl > 0) || !!S.sab);
-      $('sab-cd').textContent = sl > 0 ? sl : '';
+      setText('sab-cd', sl > 0 ? sl : '');
     }
     if (alive && canVent()) {
       $('btn-vent').classList.toggle('hidden', !!venting);
@@ -780,14 +788,14 @@
     const abBtn = $('btn-ab');
     if (job && job.type === 'active' && job.target !== 'meeting' && alive && SEC.ab) {
       abBtn.classList.remove('hidden');
-      $('ab-ic').textContent = job.btn;
+      setText('ab-ic', job.btn);
       let lbl = job.label;
       if (job.id === 'collector') lbl += ' ' + (SEC.collected || 0) + '/' + (SEC.goal || '?');
       if (SEC.ab.left != null) lbl += ' (' + SEC.ab.left + ')';
-      $('ab-lbl').textContent = lbl;
+      setText('ab-lbl', lbl);
       const left = Math.ceil(((SEC.ab.ready || 0) - t) / 1000);
       $('ab-cd').classList.toggle('hidden', left <= 0);
-      $('ab-cd').textContent = left > 0 ? left : '';
+      setText('ab-cd', left > 0 ? left : '');
       if (job.target === 'player' && !venting) near.abTarget = nearestPlayer();
       if (job.target === 'body' && S.bodies) {
         let best = GAME.REPORT_RANGE;
@@ -800,13 +808,13 @@
     const bomb = SEC && SEC.bomb;
     if (bomb && alive) {
       const sec = Math.max(0, Math.ceil((bomb.until - t) / 1000));
-      $('bomb-alert').textContent = '💣 폭탄을 들고 있어요! ' + sec + '초 · 다른 사람 가까이 가서 [넘기기]';
+      setText('bomb-alert', '💣 폭탄을 들고 있어요! ' + sec + '초 · 다른 사람 가까이 가서 [넘기기]');
       $('bomb-alert').classList.remove('hidden');
       near.passTarget = nearestPlayer();
       $('btn-pass').classList.remove('hidden');
       const wait = Math.ceil(((bomb.passReady || 0) - t) / 1000);
       $('pass-cd').classList.toggle('hidden', wait <= 0);
-      $('pass-cd').textContent = wait > 0 ? wait : '';
+      setText('pass-cd', wait > 0 ? wait : '');
       $('btn-pass').disabled = wait > 0 || !near.passTarget || !!venting;
     } else {
       $('bomb-alert').classList.add('hidden');
@@ -826,7 +834,7 @@
     let txt = info.icon + ' ' + info.alert + ' (' + sabRooms(s.kind) + ')';
     if (s.deadline) txt += ' · ⏱ ' + Math.max(0, Math.ceil((s.deadline - now()) / 1000)) + '초';
     if (s.kind === 'oxygen') txt += ' (' + Object.keys(s.fixed || {}).length + '/2)';
-    a.textContent = txt;
+    setText('sab-alert', txt);
     a.classList.toggle('calm', !info.critical);
   }
 
@@ -885,7 +893,7 @@
     const voting = t >= m.discussEnd;
     const left = Math.max(0, Math.ceil(((voting ? m.voteEnd : m.discussEnd) - t) / 1000));
     const e = $('mt-timer');
-    e.textContent = (voting ? '🗳 투표 ' : '💬 토론 ') + left + '초';
+    setText('mt-timer', (voting ? '🗳 투표 ' : '💬 토론 ') + left + '초');
     e.classList.toggle('vote', voting);
     const voted = !!(S.votes && S.votes[pid]);
     let msg;
@@ -894,7 +902,7 @@
     else if (!voting) msg = '지금은 토론 시간! 얼굴을 보고 말로 이야기하세요. 투표는 잠시 후에 열려요.';
     else if (voted) msg = '투표를 마쳤어요. 다른 친구들을 기다려 주세요.';
     else msg = '의심되는 친구를 누른 뒤 [투표하기], 모르겠으면 [건너뛰기]' + (myJob() && myJob().voteWeight ? ' · 🎖 내 표는 ' + myJob().voteWeight + '표!' : '');
-    $('mt-msg').textContent = msg;
+    setText('mt-msg', msg);
     const can = canVote();
     $('btn-skip').disabled = !can;
     $('btn-vote').disabled = !can || !selVote || selVote === 'skip';
@@ -1185,6 +1193,49 @@
     g.fillStyle = '#ff5252'; g.beginPath(); g.arc(m.button.x, m.button.y, 40, 0, Math.PI * 2); g.fill();
   }
 
+  // 같은 모습(색·모자·방향·걸음 자세)은 한 번만 그려 두고 붙여 넣는다. 화면 밀도에 맞춰 만들어서 화질은 그대로
+  const SPRITES = new Map(), LABELS = new Map();
+  let spriteRes = 0;
+  function checkRes(res) { if (res !== spriteRes) { SPRITES.clear(); LABELS.clear(); spriteRes = res; } }
+  function crewSprite(hex, o, res) {
+    checkRes(res);
+    const lg = o.moving ? Math.round(Math.sin(o.walk || 0) * 4) : 0;
+    const key = hex + '|' + (o.hat || '') + '|' + (o.facing < 0 ? -1 : 1) + '|' + (o.ghost ? 1 : 0) + '|' + lg;
+    let c = SPRITES.get(key);
+    if (!c) {
+      if (SPRITES.size > 600) SPRITES.clear();
+      c = document.createElement('canvas');
+      c.width = Math.ceil(90 * res); c.height = Math.ceil(130 * res);
+      const g = c.getContext('2d');
+      g.scale(res, res);
+      drawCrew(g, 45, 95, hex, Object.assign({}, o, { lg }));
+      SPRITES.set(key, c);
+    }
+    return c;
+  }
+  function nameSprite(text, color, res) {
+    checkRes(res);
+    const key = text + '|' + color;
+    let c = LABELS.get(key);
+    if (!c) {
+      if (LABELS.size > 300) LABELS.clear();
+      const m = document.createElement('canvas').getContext('2d');
+      m.font = 'bold 18px sans-serif';
+      const w = Math.ceil(m.measureText(text).width) + 12;
+      c = document.createElement('canvas');
+      c.width = Math.ceil(w * res); c.height = Math.ceil(28 * res);
+      c.lw = w;
+      const g = c.getContext('2d');
+      g.scale(res, res);
+      g.font = 'bold 18px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
+      g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.8)'; g.lineJoin = 'round';
+      g.strokeText(text, w / 2, 24);
+      g.fillStyle = color; g.fillText(text, w / 2, 24);
+      LABELS.set(key, c);
+    }
+    return c;
+  }
+
   function drawStairs(g, st) {
     const up = floorAt(st.y) === 1;
     g.save();
@@ -1238,6 +1289,7 @@
     return pts;
   }
 
+  let visCache = null;
   function render(t) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#04060d'; ctx.fillRect(0, 0, W, H);
@@ -1310,22 +1362,26 @@
     list.sort((a, b) => a.y - b.y);
     const partners = (SEC && SEC.partners) || [];
     ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    const res = zoom * dpr;
+    // 기기 화소에 딱 맞춰 붙여서 흐려지지 않게
+    const snapX = x => Math.round((x - camX) * res) / res + camX, snapY = y => Math.round((y - camY) * res) / res + camY;
     list.forEach(c => {
       const lk = lookOf(c.id);
-      drawCrew(ctx, c.x, c.y, hexOf(lk), { facing: c.f, walk: c.walk, moving: c.moving, ghost: c.ghost, hat: hatOf(lk) });
+      const sp = crewSprite(hexOf(lk), { facing: c.f, walk: c.walk, moving: c.moving, ghost: c.ghost, hat: hatOf(lk) }, res);
+      ctx.drawImage(sp, snapX(c.x - 45), snapY(c.y - 95), sp.width / res, sp.height / res);
       const nm = nameOf(lk) + (c.id === pid && lk !== pid ? ' (변신 중)' : '');
-      ctx.font = 'bold 18px sans-serif';
-      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.8)';
+      const color = (isImp() && (partners.includes(c.id) || c.id === pid)) ? '#ff5252' : '#fff';
       const ny = c.y - (hatOf(lk) ? 74 : 58);
-      ctx.strokeText(nm, c.x, ny);
-      ctx.fillStyle = (isImp() && (partners.includes(c.id) || c.id === pid)) ? '#ff5252' : '#fff';
-      ctx.fillText(nm, c.x, ny);
+      const ns = nameSprite(nm, color, res);
+      ctx.drawImage(ns, snapX(c.x - ns.lw / 2), snapY(ny - 24), ns.width / res, ns.height / res);
     });
     if (venting) drawVent(ctx, MAP.vents.find(v => v.id === venting), true);
 
     // 시야 (벽에 가려짐)
     if (!seeAll) {
-      const poly = visionPoly(vision, closed);
+      const vkey = MAP_ID + '|' + Math.round(me.x) + '|' + Math.round(me.y) + '|' + Math.round(vision) + '|' + closed.map(d => d.x + '_' + d.y).join(',');
+      if (!visCache || visCache.key !== vkey) visCache = { key: vkey, poly: visionPoly(vision, closed) };
+      const poly = visCache.poly;
       ctx.beginPath();
       ctx.rect(camX - 50, camY - 50, W / zoom + 100, H / zoom + 100);
       ctx.moveTo(poly[0], poly[1]);
