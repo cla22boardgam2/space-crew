@@ -91,6 +91,8 @@
   ['impostors', 'tasks', 'discuss'].forEach(k => {
     $('o-' + k).addEventListener('change', e => { if (engine) engine.setSettings({ [k]: Number(e.target.value) }); });
   });
+  $('o-map').addEventListener('change', e => { if (engine) engine.setSettings({ map: e.target.value }); });
+  let SETTINGS = Object.assign({}, DEFAULT_SETTINGS);
 
   /* ---------- 참가 ---------- */
   $('btn-join').onclick = join;
@@ -196,6 +198,7 @@
       renderLobby();
       $('btn-abort').classList.toggle('hidden', !iAmOwner());
     }));
+    unsubs.push(Net.on(base + '/settings', v => { SETTINGS = Object.assign({}, DEFAULT_SETTINGS, v || {}); renderLobby(); }));
     unsubs.push(Net.on(base + '/state', v => { S = v || { phase: 'lobby' }; onState(); }));
   }
 
@@ -215,6 +218,9 @@
       renderLobby();
       return;
     }
+    // 이번 판 맵으로 바꾸기
+    const mid = S.map || 'ship';
+    if (mid !== drawnMap) { setMap(mid); drawStaticMap(); }
     show('game');
     resize();
     // 새 게임 시작
@@ -307,9 +313,13 @@
         ? '👑 방장 ' + ((P[META.owner] || {}).name || '') + '이(가) 게임을 시작할 때까지 기다려 주세요.'
         : '선생님이 게임을 시작할 때까지 기다려 주세요.');
     $('owner-ctrl').classList.toggle('hidden', !owner || !engine);
+    // 이번 판 맵
+    const mid = SETTINGS.map || 'ship';
+    $('map-name').textContent = mapName(mid);
+    drawPreview(mid);
     if (owner && engine) {
       const s = engine.settings;
-      ['impostors', 'tasks', 'discuss'].forEach(k => { const e = $('o-' + k); if (document.activeElement !== e) e.value = String(s[k]); });
+      ['impostors', 'tasks', 'discuss', 'map'].forEach(k => { const e = $('o-' + k); if (document.activeElement !== e) e.value = String(s[k]); });
       $('btn-start').disabled = ids.filter(id => P[id].online !== false).length < GAME.MIN_PLAYERS;
     }
     const list = $('lb-list');
@@ -481,7 +491,7 @@
       body.appendChild(g);
     } else if (kind === 'admin') {
       const cv2 = document.createElement('canvas'); cv2.id = 'admin-cv'; cv2.style.width = '100%'; cv2.style.borderRadius = '12px';
-      cv2.width = 960; cv2.height = 640;
+      cv2.width = 960; cv2.height = Math.round(960 * MAP.h / MAP.w);
       body.appendChild(cv2);
     }
     overlay('ov-panel', true);
@@ -565,10 +575,10 @@
     const cv2 = $('admin-cv');
     if (!cv2) return;
     const g = cv2.getContext('2d');
-    const k = 960 / MAP.w * 1.0, ky = 640 / MAP.h;
+    const k = cv2.width / MAP.w, ky = cv2.height / MAP.h;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = '#0b1226'; g.fillRect(0, 0, 960, 640);
-    if (commsDown()) { g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.fillText('📡 통신 장애로 볼 수 없어요', 480, 320); return; }
+    g.fillStyle = '#0b1226'; g.fillRect(0, 0, cv2.width, cv2.height);
+    if (commsDown()) { g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.fillText('📡 통신 장애로 볼 수 없어요', cv2.width / 2, cv2.height / 2); return; }
     g.setTransform(k, 0, 0, ky, 0, 0);
     g.fillStyle = '#2a3552';
     MAP.walk.forEach(r => g.fillRect(r.x, r.y, r.w, r.h));
@@ -674,7 +684,7 @@
     a.classList.toggle('hidden', !s);
     if (!s) return;
     const info = SABOTAGE[s.kind];
-    let txt = info.icon + ' ' + info.alert;
+    let txt = info.icon + ' ' + info.alert + ' (' + sabRooms(s.kind) + ')';
     if (s.deadline) txt += ' · ⏱ ' + Math.max(0, Math.ceil((s.deadline - now()) / 1000)) + '초';
     if (s.kind === 'oxygen') txt += ' (' + Object.keys(s.fixed || {}).length + '/2)';
     a.textContent = txt;
@@ -884,22 +894,25 @@
   }
   window.addEventListener('resize', resize);
 
-  // 맵은 한 번만 그려 두고 재사용
+  // 맵은 맵이 바뀔 때만 한 번 그려 두고 재사용
   const mapCv = document.createElement('canvas');
-  mapCv.width = MAP.w; mapCv.height = MAP.h;
-  (function drawStaticMap() {
+  let drawnMap = null;
+  function drawStaticMap() {
+    drawnMap = MAP_ID;
+    mapCv.width = MAP.w; mapCv.height = MAP.h;
     const g = mapCv.getContext('2d');
-    g.fillStyle = '#04060d'; g.fillRect(0, 0, MAP.w, MAP.h);
+    g.fillStyle = MAP.bg; g.fillRect(0, 0, MAP.w, MAP.h);
     for (let i = 0; i < 400; i++) {
-      g.fillStyle = 'rgba(255,255,255,' + (0.2 + Math.random() * 0.6) + ')';
+      g.fillStyle = 'rgba(' + MAP.dots + ',' + (0.2 + Math.random() * 0.6) + ')';
       const s = Math.random() < 0.85 ? 1.5 : 3;
-      g.fillRect(Math.random() * MAP.w, Math.random() * MAP.h, s, s);
+      if (MAP_ID === 'sea') { g.beginPath(); g.arc(Math.random() * MAP.w, Math.random() * MAP.h, s * 1.6, 0, Math.PI * 2); g.fill(); }
+      else g.fillRect(Math.random() * MAP.w, Math.random() * MAP.h, s, s);
     }
-    g.fillStyle = '#6b7a99';
+    g.fillStyle = MAP.wall;
     MAP.walk.forEach(r => g.fillRect(r.x - 16, r.y - 16, r.w + 32, r.h + 32));
-    g.fillStyle = '#39445e';
+    g.fillStyle = MAP.wallIn;
     MAP.walk.forEach(r => g.fillRect(r.x - 10, r.y - 10, r.w + 20, r.h + 20));
-    MAP.corridors.forEach(r => { g.fillStyle = '#20283a'; g.fillRect(r.x, r.y, r.w, r.h); });
+    MAP.corridors.forEach(r => { g.fillStyle = MAP.floor; g.fillRect(r.x, r.y, r.w, r.h); });
     MAP.rooms.forEach(r => {
       g.fillStyle = r.tint; g.fillRect(r.x, r.y, r.w, r.h);
       g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 2;
@@ -949,7 +962,32 @@
     g.fillStyle = '#ff5252'; g.beginPath(); g.arc(b.x, b.y - 4, 22, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#fff'; g.font = 'bold 16px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('긴급', b.x, b.y - 4);
-  })();
+  }
+  drawStaticMap();
+
+  // 대기실의 맵 미리보기
+  let previewFor = null;
+  function drawPreview(id) {
+    if (previewFor === id) return;
+    previewFor = id;
+    const c = $('map-preview'), g = c.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#05070f'; g.fillRect(0, 0, c.width, c.height);
+    if (!MAPS[id]) {
+      g.fillStyle = '#fff'; g.font = 'bold 60px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('🎲', c.width / 2, c.height / 2);
+      return;
+    }
+    const m = MAPS[id];
+    const k = Math.min(c.width / m.w, c.height / m.h);
+    g.setTransform(k, 0, 0, k, (c.width - m.w * k) / 2, (c.height - m.h * k) / 2);
+    g.fillStyle = m.bg; g.fillRect(0, 0, m.w, m.h);
+    g.fillStyle = m.wall;
+    m.walk.forEach(r => g.fillRect(r.x - 16, r.y - 16, r.w + 32, r.h + 32));
+    m.corridors.forEach(r => { g.fillStyle = m.floor; g.fillRect(r.x, r.y, r.w, r.h); });
+    m.rooms.forEach(r => { g.fillStyle = r.tint; g.fillRect(r.x, r.y, r.w, r.h); });
+    g.fillStyle = '#ff5252'; g.beginPath(); g.arc(m.button.x, m.button.y, 40, 0, Math.PI * 2); g.fill();
+  }
 
   function drawDoors(g, closed) {
     closed.forEach(d => {

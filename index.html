@@ -31,8 +31,10 @@
     <h1 class="title">대기실 · 방 번호 <span id="lb-code" class="lb-code"></span></h1>
     <p class="sub"><span id="lb-wait"></span> (<span id="lb-count">0</span>명 탑승)</p>
     <div class="plist" id="lb-list"></div>
+    <div class="map-info"><canvas id="map-preview" width="240" height="160"></canvas><div><div class="hint">이번 판 맵</div><div id="map-name" class="map-name"></div></div></div>
     <div id="owner-ctrl" class="hidden">
       <div class="owner-set">
+        <label>맵 <select id="o-map"><option value="ship">🚀 우주탐사선</option><option value="sea">🐠 해저 연구기지</option><option value="ice">❄️ 얼음 행성 기지</option><option value="random">🎲 무작위</option></select></label>
         <label>배신자 <select id="o-impostors"><option value="1">1명</option><option value="2">2명</option></select></label>
         <label>미션 <select id="o-tasks"><option value="3">3개</option><option value="4">4개</option><option value="5">5개</option><option value="6">6개</option></select></label>
         <label>토론 <select id="o-discuss"><option value="30">30초</option><option value="45">45초</option><option value="60">60초</option><option value="90">90초</option></select></label>

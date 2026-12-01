@@ -24,6 +24,7 @@ async function createEngine(base, myId, onChange) {
   let ROLES = {}, TASKS = {};
   let alive = true;
   const unsubs = [];
+  if (HS.map) setMap(HS.map);
   if (HS.phase !== 'lobby') {
     const sec = (await Net.get(base + '/secret')) || {};
     for (const id in sec) { ROLES[id] = sec[id].role; TASKS[id] = sec[id].tasks || []; }
@@ -244,6 +245,8 @@ async function createEngine(base, myId, onChange) {
     if (ids.length < GAME.MIN_PLAYERS) return '최소 ' + GAME.MIN_PLAYERS + '명이 필요해요.';
     orderedIds(P).forEach(id => { if (!ids.includes(id)) Net.remove(base + '/players/' + id); });
 
+    const mapId = SET.map === 'random' ? MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)] : (MAPS[SET.map] ? SET.map : 'ship');
+    setMap(mapId);
     let impN = Math.max(1, Math.min(SET.impostors, Math.floor((ids.length - 1) / 2)));
     if (ids.length <= 5) impN = 1;
     const imps = shuffle(ids).slice(0, impN);
@@ -261,6 +264,7 @@ async function createEngine(base, myId, onChange) {
     imps.forEach(id => { cooldown[id] = now() + 12000; });
     HS = {
       phase: 'playing',
+      map: mapId,
       round: (HS.round || 0) + 1,
       startedAt: now(),
       alive: al, cooldown,

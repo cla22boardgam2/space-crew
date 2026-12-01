@@ -35,7 +35,7 @@
   const pname = id => (P()[id] && P()[id].name) || '??';
 
   /* ---------- 설정 폼 ---------- */
-  const SET_KEYS = ['impostors', 'killCooldown', 'tasks', 'discuss', 'vote', 'confirmEject', 'anonymousVotes', 'maxPlayers'];
+  const SET_KEYS = ['map', 'impostors', 'killCooldown', 'tasks', 'discuss', 'vote', 'confirmEject', 'anonymousVotes', 'maxPlayers'];
   function fillSettings() {
     SET_KEYS.forEach(k => {
       const el = $('s-' + k);
@@ -48,7 +48,7 @@
   SET_KEYS.forEach(k => {
     $('s-' + k).addEventListener('change', e => {
       const el = e.target;
-      let v = el.type === 'checkbox' ? el.checked : Number(el.value);
+      let v = el.type === 'checkbox' ? el.checked : (k === 'map' ? el.value : Number(el.value));
       if (el.type === 'number') {
         v = Math.max(Number(el.min), Math.min(Number(el.max), v || Number(el.min)));
         el.value = v;
