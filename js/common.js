@@ -25,6 +25,7 @@ const DEFAULT_SETTINGS = {
   maxPlayers: 14,
   map: 'ship',
   neutrals: 1,      // 중립 인원 (6명 이상일 때)
+  events: true,     // 맵 이벤트 (운석·해류·눈보라)
   jobs: {},         // 끈 직업: { 직업id: false }
 };
 
@@ -88,6 +89,13 @@ function sabRooms(kind) {
   MAP.fixes.forEach(f => { if (f.id === kind && !names.includes(roomName(f.room))) names.push(roomName(f.room)); });
   return names.join(' · ');
 }
+// 맵 이벤트
+const MAP_EVENTS = {
+  meteor: { name: '운석 경보', icon: '☄️', warnSec: 6, lockSec: 8, stunSec: 3 },
+  current: { name: '해류', icon: '🌊', sec: 15, push: 170 },
+  blizzard: { name: '눈보라', icon: '🌨', sec: 12, vision: 0.55 },
+};
+const EVENT_GAP_SEC = [40, 70];   // 이벤트 사이 간격(초): 이 범위에서 무작위
 const SAB_CRITICAL_SEC = 45;
 const SAB_COOLDOWN_SEC = 30;
 const DOOR_CLOSE_SEC = 10;

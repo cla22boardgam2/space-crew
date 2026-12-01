@@ -40,7 +40,7 @@ const MAPS = {};
 
 /* 1. 우주탐사선: 둥근 엔진 두 개와 둥근 뱃머리가 달린 우주선, 휘어진 복도 */
 MAPS.ship = {
-  id: 'ship', name: '우주탐사선', icon: '🚀', bg: '#04060d', dots: '255,255,255',
+  id: 'ship', name: '우주탐사선', icon: '🚀', event: 'meteor', bg: '#04060d', dots: '255,255,255',
   wall: '#6b7a99', wallIn: '#39445e', floor: '#20283a',
   w: 2600, h: 2500, floorY: 1780,
   rooms: [].concat(
@@ -144,7 +144,7 @@ MAPS.ship = {
 
 /* 2. 해저 연구기지: 둥근 돔들을 휘어진 관 모양 통로로 이은 바닷속 기지 */
 MAPS.sea = {
-  id: 'sea', name: '해저 연구기지', icon: '🐠', bg: '#021019', dots: '120,200,255',
+  id: 'sea', name: '해저 연구기지', icon: '🐠', event: 'current', bg: '#021019', dots: '120,200,255',
   wall: '#4f8fa8', wallIn: '#1f4a5c', floor: '#163240',
   w: 2700, h: 2400, floorY: 1780,
   rooms: [].concat(
@@ -246,7 +246,7 @@ MAPS.sea = {
 
 /* 3. 얼음 행성 기지: 중앙 돔을 둥근 순환로가 감싸고, 사방으로 방이 뻗은 기지 */
 MAPS.ice = {
-  id: 'ice', name: '얼음 행성 기지', icon: '❄️', bg: '#0a1222', dots: '220,235,255',
+  id: 'ice', name: '얼음 행성 기지', icon: '❄️', event: 'blizzard', bg: '#0a1222', dots: '220,235,255',
   wall: '#a9c4dd', wallIn: '#4d6680', floor: '#2a3a52',
   w: 2600, h: 2800, floorY: 2080,
   rooms: [].concat(

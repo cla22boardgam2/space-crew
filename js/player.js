@@ -28,6 +28,8 @@
   let lastRound = null, lastMeetingId = null, wasAlive = null;
   let splashUntil = 0;
   let venting = null;          // 들어가 있는 환풍구 id
+  let stunUntil = 0;           // 운석 충격으로 못 움직이는 시간 (performance 시간)
+  let stunnedBy = null;        // 이미 어질어질 처리한 운석 이벤트
   let fixing = null;           // 고치는 중인 방해 공작 {kind, part}
   let panel = null;            // 열려 있는 정보 창: sab | cams | admin | vitals
 
@@ -99,6 +101,7 @@
     $('o-' + k).addEventListener('change', e => { if (engine) engine.setSettings({ [k]: Number(e.target.value) }); });
   });
   $('o-map').addEventListener('change', e => { if (engine) engine.setSettings({ map: e.target.value }); });
+  $('o-events').addEventListener('change', e => { if (engine) engine.setSettings({ events: e.target.value === '1' }); });
   let SETTINGS = Object.assign({}, DEFAULT_SETTINGS);
 
   /* ---------- 참가 ---------- */
@@ -362,6 +365,7 @@
     if (owner && engine) {
       const s = engine.settings;
       renderJobSettings($('o-jobs'), s, p => engine.setSettings(p));
+      if (document.activeElement !== $('o-events')) $('o-events').value = s.events === false ? '0' : '1';
       ['impostors', 'tasks', 'discuss', 'map'].forEach(k => { const e = $('o-' + k); if (document.activeElement !== e) e.value = String(s[k]); });
       const onlineN = ids.filter(id => P[id].online !== false).length;
       $('btn-start').disabled = onlineN < GAME.MIN_PLAYERS;
@@ -691,6 +695,7 @@
       // 게임 중이 아니면 폭탄·능력 표시를 치운다
       $('bomb-alert').classList.add('hidden');
       $('btn-pass').classList.add('hidden');
+      $('event-alert').classList.add('hidden');
       return;
     }
     const alive = amAlive();
@@ -821,10 +826,28 @@
       $('btn-pass').classList.add('hidden');
     }
     renderSabAlert();
+    renderEventAlert();
     if (panel && panel !== 'cams' && panel !== 'admin' && ++panelTick % 5 === 0) refreshPanel();
   }
   let panelTick = 0;
 
+  function renderEventAlert() {
+    const ev = S && S.phase === 'playing' && S.event;
+    const t = Net.now();
+    const box = $('event-alert');
+    if (!ev || t >= ev.until) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    const sec = n => Math.max(0, Math.ceil((n - t) / 1000));
+    if (ev.kind === 'meteor') {
+      setText('event-alert', t < ev.hitAt
+        ? '☄️ 운석 경보! ' + roomName(ev.room) + '에 ' + sec(ev.hitAt) + '초 뒤 운석이 떨어져요! 빨리 피하세요!'
+        : '💥 ' + roomName(ev.room) + ' 출입 통제 중 (' + sec(ev.until) + '초)');
+    } else if (ev.kind === 'current') {
+      setText('event-alert', '🌊 해류 발생! 화살표가 있는 통로에서 몸이 떠밀려요 (' + sec(ev.until) + '초)');
+    } else if (ev.kind === 'blizzard') {
+      setText('event-alert', '🌨 눈보라! 앞이 잘 안 보여요 (' + sec(ev.until) + '초)');
+    }
+  }
   function renderSabAlert() {
     const a = $('sab-alert');
     const s = S && S.phase === 'playing' && S.sab;
@@ -1018,6 +1041,17 @@
     Net.set(base + '/pos/' + pid, data);
   }
   function update(dt) {
+    // 운석이 떨어지는 순간(미리 정해진 시각) 그 방에 있으면 잠깐 못 움직인다 — 각자 시계로 정확히
+    const mev = S && S.phase === 'playing' && S.event;
+    if (mev && mev.kind === 'meteor' && stunnedBy !== mev.at && Net.now() >= mev.hitAt) {
+      stunnedBy = mev.at;
+      const r = roomAt(me.x, me.y);
+      if (amAlive() && !venting && r && r.id === mev.room) {
+        stunUntil = performance.now() + MAP_EVENTS.meteor.stunSec * 1000;
+        Tasks.close(); stopJoy();
+        toast('💫 운석 충격! ' + MAP_EVENTS.meteor.stunSec + '초 동안 어질어질해요');
+      }
+    }
     let vx = joy.dx, vy = joy.dy;
     if (keys['arrowleft'] || keys['a']) vx -= 1;
     if (keys['arrowright'] || keys['d']) vx += 1;
@@ -1025,7 +1059,7 @@
     if (keys['arrowdown'] || keys['s']) vy += 1;
     const len = Math.hypot(vx, vy);
     if (len > 1) { vx /= len; vy /= len; }
-    const canMove = S && S.phase === 'playing' && inGame() && !Tasks.isOpen() && !panel && !venting && performance.now() > splashUntil;
+    const canMove = S && S.phase === 'playing' && inGame() && !Tasks.isOpen() && !panel && !venting && performance.now() > splashUntil && performance.now() > stunUntil;
     me.moving = false;
     if (canMove && len > 0.15) {
       const sp = GAME.SPEED * dt;
@@ -1042,6 +1076,25 @@
       if (Math.abs(vx) > 0.1) me.f = vx < 0 ? -1 : 1;
       me.moving = true;
       me.walk += dt * 14;
+    }
+    // 해류: 표시된 통로 안에 있으면 한쪽으로 떠밀린다
+    const ev = S && S.phase === 'playing' && S.event;
+    if (ev && ev.kind === 'current' && Net.now() < ev.until && amAlive() && !venting && inGame()) {
+      const c = MAP.corridors[ev.idx];
+      if (c && pathHas(c, me.x, me.y)) {
+        let best = 1e9, vx2 = 0, vy2 = 0;
+        for (let i = 0; i < c.pts.length - 1; i++) {
+          const ax = c.pts[i][0], ay = c.pts[i][1], bx = c.pts[i + 1][0], by = c.pts[i + 1][1];
+          const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
+          let tt = ((me.x - ax) * dx + (me.y - ay) * dy) / (L * L); tt = Math.max(0, Math.min(1, tt));
+          const d = Math.hypot(ax + dx * tt - me.x, ay + dy * tt - me.y);
+          if (d < best) { best = d; vx2 = dx / L; vy2 = dy / L; }
+        }
+        const sp = MAP_EVENTS.current.push * dt * ev.dir;
+        const closed = closedDoors(S, Net.now());
+        if (canStand(me.x + vx2 * sp, me.y, closed)) me.x += vx2 * sp;
+        if (canStand(me.x, me.y + vy2 * sp, closed)) me.y += vy2 * sp;
+      }
     }
     if (S && S.phase === 'playing') sendPos(false);
     for (const id in others) {
@@ -1290,6 +1343,7 @@
   }
 
   let visCache = null;
+  const SNOW = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random(), vx: 0.12 + Math.random() * 0.15, vy: 0.08 + Math.random() * 0.12, r: 1.5 + Math.random() * 2.5 }));
   function render(t) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#04060d'; ctx.fillRect(0, 0, W, H);
@@ -1301,6 +1355,8 @@
     const closed = closedDoors(S, tnow);
     let vision = isImp() ? GAME.VISION_IMP : GAME.VISION_CREW;
     if (!isImp() && S.sab && S.sab.kind === 'lights') vision *= 0.35;
+    const evNow = S.event && tnow < S.event.until ? S.event : null;
+    if (evNow && evNow.kind === 'blizzard') vision *= MAP_EVENTS.blizzard.vision;
     const seeAll = !alive;
     const visible = p => seeAll || (dist(me, p) <= vision + 20 && lineOfSight(me, p, closed));
 
@@ -1337,6 +1393,52 @@
         ctx.lineWidth = 6;
         ctx.beginPath(); ctx.arc(f.x, f.y, 40 + pulse * 6, 0, Math.PI * 2); ctx.stroke();
       });
+    }
+    // 맵 이벤트 표시
+    if (evNow && evNow.kind === 'meteor') {
+      const warn = tnow < evNow.hitAt;
+      MAP.rooms.forEach(r => {
+        if (r.id !== evNow.room) return;
+        shapePath(ctx, r, 0);
+        ctx.fillStyle = warn ? 'rgba(255,60,40,' + (0.15 + 0.2 * pulse) + ')' : 'rgba(255,140,40,.22)';
+        ctx.fill();
+      });
+      const lb = MAP.labels.find(l => l.id === evNow.room);
+      if (lb) {
+        ctx.font = 'bold 90px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        if (warn) {
+          // 떨어지는 운석: 위에서 점점 내려온다
+          const k = 1 - (evNow.hitAt - tnow) / (MAP_EVENTS.meteor.warnSec * 1000);
+          ctx.globalAlpha = 0.9;
+          ctx.fillText('☄️', lb.x + lb.w / 2 + (1 - k) * 260, lb.y + lb.h / 2 - (1 - k) * 420);
+          ctx.globalAlpha = 1;
+        } else {
+          ctx.fillText('💥', lb.x + lb.w / 2, lb.y + lb.h / 2);
+        }
+      }
+    }
+    if (evNow && evNow.kind === 'current') {
+      const c = MAP.corridors[evNow.idx];
+      if (c) {
+        ctx.save();
+        corridorPath(ctx, c); ctx.strokeStyle = 'rgba(80,200,255,.18)'; ctx.lineWidth = c.w; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+        ctx.fillStyle = 'rgba(160,230,255,.75)';
+        const shift = (t / 12) % 70;
+        for (let i = 0; i < c.pts.length - 1; i++) {
+          const ax = c.pts[i][0], ay = c.pts[i][1], bx = c.pts[i + 1][0], by = c.pts[i + 1][1];
+          const L = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / L * evNow.dir, uy = (by - ay) / L * evNow.dir;
+          for (let d = shift; d < L; d += 70) {
+            const p = evNow.dir > 0 ? d : L - d;
+            const x = ax + (bx - ax) * p / L, y = ay + (by - ay) * p / L;
+            ctx.beginPath();
+            ctx.moveTo(x + ux * 14, y + uy * 14);
+            ctx.lineTo(x - ux * 10 - uy * 12, y - uy * 10 + ux * 12);
+            ctx.lineTo(x - ux * 10 + uy * 12, y - uy * 10 - ux * 12);
+            ctx.closePath(); ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
     }
     // 탈락한 몸
     if (S.bodies) {
@@ -1404,6 +1506,16 @@
     }
     ctx.restore();
 
+    // 눈보라: 화면에 눈송이
+    if (evNow && evNow.kind === 'blizzard') {
+      ctx.fillStyle = 'rgba(230,240,255,.10)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(255,255,255,.85)';
+      for (let i = 0; i < SNOW.length; i++) {
+        const f = SNOW[i];
+        const x = ((f.x * W + t * f.vx) % W + W) % W, y = ((f.y * H + t * f.vy) % H + H) % H;
+        ctx.beginPath(); ctx.arc(x, y, f.r, 0, Math.PI * 2); ctx.fill();
+      }
+    }
     // 추적자: 추적 중인 사람 방향
     const tr = SEC && SEC.track;
     if (alive && tr && tr.until > tnow && others[tr.id] && S.alive[tr.id]) {
@@ -1482,6 +1594,11 @@
       g.textBaseline = 'middle';
     }
     g.fillStyle = '#ff5252'; g.beginPath(); g.arc(MAP.button.x, MAP.button.y, 18, 0, Math.PI * 2); g.fill();
+    // 운석 경보 구역
+    const mev = S && S.event;
+    if (mev && mev.kind === 'meteor' && Net.now() < mev.until) {
+      MAP.rooms.forEach(r => { if (r.id === mev.room) { shapePath(g, r, 0); g.fillStyle = 'rgba(255,80,40,.55)'; g.fill(); } });
+    }
     // 추적자: 추적 중인 사람
     const tr = SEC && SEC.track;
     if (tr && tr.until > Net.now() && others[tr.id] && S.alive[tr.id]) {

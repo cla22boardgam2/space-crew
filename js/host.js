@@ -35,7 +35,7 @@
   const pname = id => (P()[id] && P()[id].name) || '??';
 
   /* ---------- 설정 폼 ---------- */
-  const SET_KEYS = ['map', 'impostors', 'killCooldown', 'tasks', 'discuss', 'vote', 'confirmEject', 'anonymousVotes', 'maxPlayers'];
+  const SET_KEYS = ['map', 'events', 'impostors', 'killCooldown', 'tasks', 'discuss', 'vote', 'confirmEject', 'anonymousVotes', 'maxPlayers'];
   function fillSettings() {
     if (HS().phase === 'lobby') renderJobSettings($('s-jobs'), E.settings, p => E.setSettings(p));
     SET_KEYS.forEach(k => {

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#070b18">
 <meta name="mobile-web-app-capable" content="yes">
 <title>우주탐사선</title>
-<link rel="stylesheet" href="css/style.css?v=202612011453">
+<link rel="stylesheet" href="css/style.css?v=202612011500">
 </head>
 <body>
 
@@ -35,6 +35,7 @@
     <div id="owner-ctrl" class="hidden">
       <div class="owner-set">
         <label>맵 <select id="o-map"><option value="ship">🚀 우주탐사선</option><option value="sea">🐠 해저 연구기지</option><option value="ice">❄️ 얼음 행성 기지</option><option value="random">🎲 무작위</option></select></label>
+        <label>이벤트 <select id="o-events"><option value="1">켜기</option><option value="0">끄기</option></select></label>
         <label>배신자 <select id="o-impostors"><option value="1">1명</option><option value="2">2명</option><option value="3">3명</option></select></label>
         <label>미션 <select id="o-tasks"><option value="3">3개</option><option value="4">4개</option><option value="5">5개</option><option value="6">6개</option></select></label>
         <label>토론 <select id="o-discuss"><option value="30">30초</option><option value="45">45초</option><option value="60">60초</option><option value="90">90초</option></select></label>
@@ -63,6 +64,7 @@
   <div class="hud hidden" id="ghost-banner">👻 유령이 되었어요 · 미션은 계속할 수 있어요</div>
   <div class="hud hidden" id="sab-alert"></div>
   <div class="hud hidden" id="bomb-alert"></div>
+  <div class="hud hidden" id="event-alert"></div>
   <div id="stair-fade" class="hidden"></div>
   <div class="hud hidden" id="vent-ui"><div class="vent-title">🕳 환풍구 안에 숨어 있어요</div><div id="vent-links"></div></div>
   <div class="hud" id="hud-btns">
@@ -123,33 +125,33 @@
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script>window.APP_VERSION = '202612011453';</script>
-<script src="js/config.js?v=202612011453"></script>
-<script src="js/net.js?v=202612011453"></script>
-<script src="js/common.js?v=202612011453"></script>
-<script src="js/maps.js?v=202612011453"></script>
-<script src="js/tasks.js?v=202612011453"></script>
-<script src="js/roles/core.js?v=202612011453"></script>
-<script src="js/roles/sheriff.js?v=202612011453"></script>
-<script src="js/roles/detective.js?v=202612011453"></script>
-<script src="js/roles/bell.js?v=202612011453"></script>
-<script src="js/roles/bomber.js?v=202612011453"></script>
-<script src="js/roles/morph.js?v=202612011453"></script>
-<script src="js/roles/alien.js?v=202612011453"></script>
-<script src="js/roles/collector.js?v=202612011453"></script>
-<script src="js/roles/medic.js?v=202612011453"></script>
-<script src="js/roles/engineer.js?v=202612011453"></script>
-<script src="js/roles/guardian.js?v=202612011453"></script>
-<script src="js/roles/tracker.js?v=202612011453"></script>
-<script src="js/roles/captain.js?v=202612011453"></script>
-<script src="js/roles/coroner.js?v=202612011453"></script>
-<script src="js/roles/signaler.js?v=202612011453"></script>
-<script src="js/roles/mechanic.js?v=202612011453"></script>
-<script src="js/roles/invisible.js?v=202612011453"></script>
-<script src="js/roles/silencer.js?v=202612011453"></script>
-<script src="js/roles/cleaner.js?v=202612011453"></script>
-<script src="js/roles/hacker.js?v=202612011453"></script>
-<script src="js/engine.js?v=202612011453"></script>
-<script src="js/player.js?v=202612011453"></script>
+<script>window.APP_VERSION = '202612011500';</script>
+<script src="js/config.js?v=202612011500"></script>
+<script src="js/net.js?v=202612011500"></script>
+<script src="js/common.js?v=202612011500"></script>
+<script src="js/maps.js?v=202612011500"></script>
+<script src="js/tasks.js?v=202612011500"></script>
+<script src="js/roles/core.js?v=202612011500"></script>
+<script src="js/roles/sheriff.js?v=202612011500"></script>
+<script src="js/roles/detective.js?v=202612011500"></script>
+<script src="js/roles/bell.js?v=202612011500"></script>
+<script src="js/roles/bomber.js?v=202612011500"></script>
+<script src="js/roles/morph.js?v=202612011500"></script>
+<script src="js/roles/alien.js?v=202612011500"></script>
+<script src="js/roles/collector.js?v=202612011500"></script>
+<script src="js/roles/medic.js?v=202612011500"></script>
+<script src="js/roles/engineer.js?v=202612011500"></script>
+<script src="js/roles/guardian.js?v=202612011500"></script>
+<script src="js/roles/tracker.js?v=202612011500"></script>
+<script src="js/roles/captain.js?v=202612011500"></script>
+<script src="js/roles/coroner.js?v=202612011500"></script>
+<script src="js/roles/signaler.js?v=202612011500"></script>
+<script src="js/roles/mechanic.js?v=202612011500"></script>
+<script src="js/roles/invisible.js?v=202612011500"></script>
+<script src="js/roles/silencer.js?v=202612011500"></script>
+<script src="js/roles/cleaner.js?v=202612011500"></script>
+<script src="js/roles/hacker.js?v=202612011500"></script>
+<script src="js/engine.js?v=202612011500"></script>
+<script src="js/player.js?v=202612011500"></script>
 </body>
 </html>

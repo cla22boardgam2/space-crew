@@ -133,6 +133,51 @@ async function createEngine(base, myId, onChange) {
     return true;
   }
 
+  /* ---------- 맵 이벤트 ---------- */
+  const gap = () => (EVENT_GAP_SEC[0] + Math.random() * (EVENT_GAP_SEC[1] - EVENT_GAP_SEC[0])) * 1000;
+  function startEvent() {
+    const t = now(), kind = MAP.event;
+    if (kind === 'meteor') {
+      // 1층의 방 중에서 (긴급 버튼이 있는 방 빼고) 하나
+      const hall = roomAt(MAP.button.x, MAP.button.y);
+      const rooms = MAP.labels.filter(r => floorAt(r.y + r.h / 2) === 1 && (!hall || r.id !== hall.id));
+      if (!rooms.length) return;
+      const r = rooms[Math.floor(Math.random() * rooms.length)];
+      const e = MAP_EVENTS.meteor;
+      HS.event = { kind, room: r.id, at: t, hitAt: t + e.warnSec * 1000, until: t + (e.warnSec + e.lockSec) * 1000 };
+    } else if (kind === 'current') {
+      // 1층의 길쭉한 통로 하나
+      const cand = [];
+      MAP.corridors.forEach((c, i) => {
+        if (c.closed) return;
+        let L = 0; for (let k = 0; k < c.pts.length - 1; k++) L += Math.hypot(c.pts[k + 1][0] - c.pts[k][0], c.pts[k + 1][1] - c.pts[k][1]);
+        if (L > 450 && floorAt(c.pts[0][1]) === 1) cand.push(i);
+      });
+      if (!cand.length) return;
+      HS.event = { kind, idx: cand[Math.floor(Math.random() * cand.length)], dir: Math.random() < 0.5 ? 1 : -1, at: t, until: t + MAP_EVENTS.current.sec * 1000 };
+    } else if (kind === 'blizzard') {
+      HS.event = { kind, at: t, until: t + MAP_EVENTS.blizzard.sec * 1000 };
+    } else return;
+    save();
+  }
+  function tickEvent(t) {
+    if (SET.events === false || !MAP.event) { if (HS.event) { HS.event = null; save(); } return; }
+    const ev = HS.event;
+    if (!ev) {
+      if (!mem.nextEvent) { mem.nextEvent = t + gap(); saveMem(); }
+      else if (t >= mem.nextEvent) { mem.nextEvent = 0; saveMem(); startEvent(); }
+      return;
+    }
+    if (ev.kind === 'meteor' && !ev.hit && t >= ev.hitAt) {
+      // 운석 충돌: 그 방의 문을 잠근다
+      ev.hit = true;
+      HS.doors = HS.doors || {};
+      HS.doors[ev.room] = Math.max(HS.doors[ev.room] || 0, ev.until);
+      save();
+    }
+    if (t >= ev.until) { HS.event = null; mem.nextEvent = t + gap(); saveMem(); save(); }
+  }
+
   function clearBomb() {
     if (!mem.bomb) return;
     secret(mem.bomb.holder, { bomb: null });
@@ -280,6 +325,8 @@ async function createEngine(base, myId, onChange) {
     HS.sab = null;
     HS.doors = null;
     HS.disguise = null;     // 변신은 회의 때 풀린다
+    HS.event = null;        // 맵 이벤트도 멈춘다 (회의가 끝나면 다시 일정)
+    mem.nextEvent = 0;
     HS.invis = null;        // 투명도 풀린다
     HS.silenced = null;     // 침묵은 회의마다 새로
     mem.shields = {};       // 보호막은 다음 회의 전까지만
@@ -351,7 +398,7 @@ async function createEngine(base, myId, onChange) {
     const reveal = {};
     Object.keys(TEAM).forEach(id => { reveal[id] = { team: TEAM[id], job: JOB[id] }; });
     HS.reveal = reveal;
-    HS.meeting = null; HS.votes = null; HS.bodies = null; HS.sab = null; HS.doors = null; HS.disguise = null; HS.invis = null; HS.silenced = null;
+    HS.meeting = null; HS.votes = null; HS.bodies = null; HS.sab = null; HS.doors = null; HS.disguise = null; HS.invis = null; HS.silenced = null; HS.event = null;
     clearBomb();
     save();
     changed();
@@ -486,6 +533,7 @@ async function createEngine(base, myId, onChange) {
         if (isAlive(holder)) killPlayer(holder, owner, { bomb: true });
         changed();
       }
+      tickEvent(t);
       if (HS.invis) {
         let dirty = false;
         for (const id in HS.invis) if (HS.invis[id] <= t) { delete HS.invis[id]; dirty = true; }
