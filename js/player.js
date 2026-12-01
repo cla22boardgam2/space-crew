@@ -521,7 +521,7 @@
       body.appendChild(g);
       body.appendChild(el('h3', '', '🚪 문 잠그기 (' + DOOR_CLOSE_SEC + '초)'));
       const dg = el('div', 'door-grid');
-      MAP.rooms.forEach(r => {
+      MAP.labels.forEach(r => {
         const left = Math.ceil(((((S.doorReady || {})[r.id]) || 0) - t) / 1000);
         const b = el('button', 'btn', '🚪 ' + r.name + (left > 0 ? ' (' + left + ')' : ''));
         b.disabled = left > 0;
@@ -591,7 +591,7 @@
     for (const id in others) if (S.alive[id] && !others[id].v) add(others[id].x, others[id].y);
     if (amAlive() && !venting) add(me.x, me.y);
     if (S.bodies) for (const id in S.bodies) add(S.bodies[id].x, S.bodies[id].y);
-    MAP.rooms.forEach(r => {
+    MAP.labels.forEach(r => {
       g.fillStyle = '#fff'; g.font = 'bold 44px sans-serif'; g.textAlign = 'center';
       g.fillText(r.name, r.x + r.w / 2, r.y + 60);
       const n = count[r.id] || 0;
@@ -930,8 +930,20 @@
     // 문틀
     g.fillStyle = 'rgba(160,175,205,.25)';
     MAP.doors.forEach(d => g.fillRect(d.x, d.y, d.w, d.h));
+    // 가구·기계 (지나갈 수 없음)
+    MAP.obstacles.forEach((o, i) => {
+      if (Math.abs(o.x + o.w / 2 - MAP.button.x) < 5 && Math.abs(o.y + o.h / 2 - MAP.button.y) < 5) return; // 탁자는 아래에서 그림
+      g.fillStyle = 'rgba(0,0,0,.35)'; rrect(g, o.x + 6, o.y + 10, o.w, o.h, 10); g.fill();
+      g.fillStyle = MAP.wallIn; rrect(g, o.x, o.y, o.w, o.h, 10); g.fill();
+      g.strokeStyle = MAP.wall; g.lineWidth = 4; g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(o.x + 10, o.y + o.h / 3); g.lineTo(o.x + o.w - 10, o.y + o.h / 3); g.stroke();
+      g.beginPath(); g.moveTo(o.x + 10, o.y + o.h * 2 / 3); g.lineTo(o.x + o.w - 10, o.y + o.h * 2 / 3); g.stroke();
+      g.fillStyle = ['#ffca28', '#4fc3f7', '#ef5350', '#66bb6a'][i % 4];
+      g.beginPath(); g.arc(o.x + o.w - 14, o.y + 14, 5, 0, Math.PI * 2); g.fill();
+    });
     g.font = 'bold 30px sans-serif'; g.textBaseline = 'top';
-    MAP.rooms.forEach(r => { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillText(r.name, r.x + 16, r.y + 12); });
+    MAP.labels.forEach(r => { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillText(r.name, r.x + 16, r.y + 12); });
     MAP.stations.forEach(s => {
       g.fillStyle = '#1b2236'; rrect(g, s.x - 28, s.y - 22, 56, 44, 8); g.fill();
       g.strokeStyle = '#8fa3c8'; g.lineWidth = 3; g.stroke();
@@ -990,6 +1002,8 @@
     m.walk.forEach(r => g.fillRect(r.x - 16, r.y - 16, r.w + 32, r.h + 32));
     m.corridors.forEach(r => { g.fillStyle = m.floor; g.fillRect(r.x, r.y, r.w, r.h); });
     m.rooms.forEach(r => { g.fillStyle = r.tint; g.fillRect(r.x, r.y, r.w, r.h); });
+    g.fillStyle = m.wallIn;
+    m.obstacles.forEach(o => g.fillRect(o.x, o.y, o.w, o.h));
     g.fillStyle = '#ff5252'; g.beginPath(); g.arc(m.button.x, m.button.y, 40, 0, Math.PI * 2); g.fill();
   }
 
@@ -1154,7 +1168,10 @@
     g.fillStyle = '#2a3552';
     MAP.walk.forEach(r => g.fillRect(r.x, r.y, r.w, r.h));
     g.fillStyle = '#fff'; g.font = 'bold 42px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    MAP.rooms.forEach(r => g.fillText(r.name, r.x + r.w / 2, r.y + r.h / 2));
+    g.fillStyle = '#121a30';
+    MAP.obstacles.forEach(o => g.fillRect(o.x, o.y, o.w, o.h));
+    g.fillStyle = '#fff';
+    MAP.labels.forEach(r => g.fillText(r.name, r.x + r.w / 2, r.y + r.h / 2));
     if (SEC && !(commsDown() && !isImp())) (SEC.tasks || []).forEach(sid => {
       if (myDone(sid)) return;
       const s = stationById(sid);
