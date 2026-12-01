@@ -45,6 +45,29 @@ const COLORS = [
 function colorHex(id) { const c = COLORS.find(c => c.id === id); return c ? c.hex : '#9e9e9e'; }
 function colorName(id) { const c = COLORS.find(c => c.id === id); return c ? c.name : ''; }
 
+// 새 버전이 배포되면 화면 위에 알림을 띄운다 (1분마다 version.json 확인)
+function startUpdateCheck() {
+  if (!window.APP_VERSION || !window.fetch) return;
+  let shown = false;
+  const check = () => {
+    if (shown) return;
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then(j => {
+        if (!j || !j.v || j.v === window.APP_VERSION || shown) return;
+        shown = true;
+        const b = document.createElement('div');
+        b.className = 'update-banner';
+        b.innerHTML = '✨ 새 버전이 나왔어요! <button>새로고침</button>';
+        b.querySelector('button').onclick = () => location.reload();
+        document.body.appendChild(b);
+      })
+      .catch(() => { });
+  };
+  setTimeout(check, 5000);
+  setInterval(check, 60000);
+}
+
 // 인원에 따라 허용하는 배신자 수: 6명 이하 1명, 7~9명 2명, 10명 이상 3명
 function maxImpostors(n) { return n >= 10 ? 3 : n >= 7 ? 2 : 1; }
 

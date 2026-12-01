@@ -1271,6 +1271,8 @@
     window.__test = { me, act, tp: (x, y) => { me.x = x; me.y = y; sendPos(true); }, state: () => S, near: () => near };
   }
 
+  startUpdateCheck();
+
   // 새로고침했을 때 같은 방으로 자동 재접속
   Net.ready.then(async () => {
     const c = LS.get('sc_code');

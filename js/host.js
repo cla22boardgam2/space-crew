@@ -134,5 +134,6 @@
     }
     $('to-lobby').textContent = hs.phase === 'ended' ? '↩ 대기실로 (다음 판 준비)' : '⏹ 게임 끝내고 대기실로';
   }
+  startUpdateCheck();
   render();
 })();
