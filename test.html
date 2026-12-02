@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>태블릿 점검</title>
+<style>
+  body { margin: 0; padding: 16px; background: #0b1226; color: #eef2ff; font-family: sans-serif; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  p { color: #9aa6c7; margin: 0 0 14px; }
+  input { width: 100%; box-sizing: border-box; font-size: 22px; padding: 12px; border-radius: 10px; border: 2px solid #2c3a5e; background: #1a2440; color: #fff; margin-bottom: 14px; }
+  button { font-size: 20px; padding: 12px 18px; border-radius: 10px; border: 0; background: #4fc3f7; color: #00131f; font-weight: 800; }
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 17px; }
+  td { padding: 8px 6px; border-bottom: 1px solid #2c3a5e; vertical-align: top; }
+  td:first-child { color: #9aa6c7; width: 38%; }
+  .ok { color: #69f0ae; } .warn { color: #ffd54f; } .bad { color: #ff5252; }
+</style>
+</head>
+<body>
+<h1>🔧 태블릿 점검</h1>
+<p>① 아래 칸에 아무 글자나 빠르게 쳐 보세요. 여기서도 느리면 태블릿(키보드·크롬) 문제예요.<br>② [점검 시작]을 누르고 10초 기다린 뒤, 결과 화면을 사진 찍어 보내 주세요.</p>
+<input id="typing" placeholder="여기에 글자를 쳐 보세요" autocomplete="off">
+<button id="go">점검 시작</button>
+<table id="out"></table>
+<script>
+(function () {
+  var out = document.getElementById('out');
+  function row(k, v, cls) { var tr = document.createElement('tr'); tr.innerHTML = '<td>' + k + '</td><td class="' + (cls || '') + '">' + v + '</td>'; out.appendChild(tr); }
+  function chromeVer() { var m = navigator.userAgent.match(/Chrome\/(\d+)/); return m ? +m[1] : 0; }
+  // 입력 지연: 키를 누른 뒤 화면에 그려지기까지
+  var lags = [];
+  document.getElementById('typing').addEventListener('input', function (e) {
+    var t0 = e.timeStamp || performance.now();
+    requestAnimationFrame(function () { setTimeout(function () { lags.push(performance.now() - t0); }, 0); });
+  });
+  document.getElementById('go').onclick = function () {
+    var btn = this; btn.disabled = true; btn.textContent = '점검 중... (10초)';
+    out.innerHTML = '';
+    var r = {};
+    // 1) 기기 정보
+    r.mem = navigator.deviceMemory || 0;
+    r.cores = navigator.hardwareConcurrency || 0;
+    r.chrome = chromeVer();
+    r.dpr = window.devicePixelRatio || 1;
+    r.screen = screen.width + '×' + screen.height;
+    var m = navigator.userAgent.match(/Android [^;)]*;\s*([^;)]*)/);
+    r.model = m ? m[1] : '';
+    r.android = (navigator.userAgent.match(/Android ([\d.]+)/) || [])[1] || '';
+    // 2) 계산 속도: 게임에서 하는 것과 비슷한 계산을 정해진 횟수만큼
+    var t = performance.now(), s = 0;
+    for (var i = 0; i < 3000000; i++) { var a = i * 0.001; s += Math.sqrt(a * a + 1) * Math.sin(a); }
+    r.cpuMs = Math.round(performance.now() - t);
+    // 3) 큰 그림판(맵 크기) 만들 수 있는지
+    try {
+      t = performance.now();
+      var c = document.createElement('canvas'); c.width = 3640; c.height = 3920;
+      var g = c.getContext('2d'); g.fillStyle = '#123'; g.fillRect(0, 0, 3640, 3920);
+      g.fillStyle = '#f00'; g.fillRect(3600, 3900, 10, 10);
+      var px = g.getImageData(3605, 3905, 1, 1).data;
+      r.bigCanvas = (px[0] > 200 ? '됨' : '안 됨(빈 그림)') + ' · ' + Math.round(performance.now() - t) + 'ms';
+      r.bigOk = px[0] > 200;
+      c.width = c.height = 1;
+    } catch (e) { r.bigCanvas = '실패: ' + e.message; r.bigOk = false; }
+    // 4) 화면 그리기 속도: 5초 동안 게임과 비슷한 그림을 그리며 초당 프레임 재기
+    var cv = document.createElement('canvas'); cv.width = innerWidth * Math.min(2, r.dpr); cv.height = 300 * Math.min(2, r.dpr);
+    cv.style.width = '100%'; cv.style.height = '300px'; cv.style.marginTop = '14px'; cv.style.borderRadius = '10px';
+    document.body.appendChild(cv);
+    var ctx = cv.getContext('2d'), frames = 0, worst = 0, last = performance.now(), start = last;
+    function frame(now) {
+      frames++; worst = Math.max(worst, now - last); last = now;
+      ctx.fillStyle = '#1a2440'; ctx.fillRect(0, 0, cv.width, cv.height);
+      for (var k = 0; k < 40; k++) {
+        ctx.fillStyle = 'hsl(' + (k * 9) + ',70%,55%)';
+        ctx.beginPath(); ctx.arc((k * 97 + now * 0.2) % cv.width, (k * 53) % cv.height, 30, 0, 6.3); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.beginPath(); ctx.rect(0, 0, cv.width, cv.height); ctx.arc(cv.width / 2, cv.height / 2, 120, 0, 6.3, true); ctx.fill();
+      if (now - start < 5000) requestAnimationFrame(frame); else finish();
+    }
+    requestAnimationFrame(frame);
+    function finish() {
+      cv.remove();
+      r.fps = Math.round(frames / ((last - start) / 1000));
+      r.worst = Math.round(worst);
+      var lagAvg = lags.length ? Math.round(lags.reduce(function (a, b) { return a + b; }, 0) / lags.length) : null;
+      var lagMax = lags.length ? Math.round(Math.max.apply(null, lags)) : null;
+      row('태블릿 모델', r.model || '(알 수 없음)');
+      row('안드로이드 / 크롬', (r.android || '?') + ' / 크롬 ' + (r.chrome || '?'), r.chrome && r.chrome < 110 ? 'bad' : 'ok');
+      row('메모리(RAM)', r.mem ? r.mem + 'GB 이상' : '(알 수 없음)', r.mem && r.mem <= 2 ? 'bad' : r.mem && r.mem <= 3 ? 'warn' : 'ok');
+      row('CPU 코어', r.cores + '개');
+      row('화면', r.screen + ' · 배율 ' + r.dpr);
+      row('계산 속도', r.cpuMs + 'ms (작을수록 빠름 · 선생님 컴퓨터는 약 150ms)', r.cpuMs > 1000 ? 'bad' : r.cpuMs > 500 ? 'warn' : 'ok');
+      row('맵 크기 그림판', r.bigCanvas, r.bigOk ? 'ok' : 'bad');
+      row('그리기 속도', r.fps + '프레임/초 · 가장 오래 멈춘 순간 ' + r.worst + 'ms', r.fps < 30 ? 'bad' : r.fps < 50 ? 'warn' : 'ok');
+      row('글자 입력 지연', lagAvg == null ? '(위 칸에 글자를 쳐 본 뒤 다시 점검하면 나와요)' : '평균 ' + lagAvg + 'ms · 최대 ' + lagMax + 'ms', lagAvg == null ? '' : lagMax > 300 ? 'bad' : lagMax > 120 ? 'warn' : 'ok');
+      row('브라우저 정보', '<small>' + navigator.userAgent.replace(/</g, '&lt;') + '</small>');
+      btn.disabled = false; btn.textContent = '다시 점검';
+      lags = [];
+    }
+  };
+})();
+</script>
+</body>
+</html>
