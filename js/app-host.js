@@ -1,0 +1,2275 @@
+'use strict';
+/* 자동으로 만든 파일입니다. 직접 고치지 마세요. 원래 파일을 고친 뒤 node tools/bump.js 를 실행하세요. */
+
+/* ===== js/config.js ===== */
+/*
+ * ===== Firebase 설정 =====
+ * 설치안내.md 의 순서대로 Firebase 프로젝트를 만든 뒤,
+ * 아래 null 을 Firebase 콘솔에서 복사한 설정 객체로 바꿔 넣으세요.
+ *
+ * 예시)
+ * window.FIREBASE_CONFIG = {
+ *   apiKey: "AIza....",
+ *   authDomain: "space-crew-xxxx.firebaseapp.com",
+ *   databaseURL: "https://space-crew-xxxx-default-rtdb.asia-southeast1.firebasedatabase.app",
+ *   projectId: "space-crew-xxxx",
+ *   appId: "1:1234:web:abcd"
+ * };
+ *
+ * null 로 두면 '로컬 테스트 모드'로 동작합니다.
+ * (같은 컴퓨터, 같은 브라우저의 여러 탭끼리만 연결됩니다. 수업 전 혼자 시험해 볼 때 사용)
+ */
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCFVb0so9zPrQU1cWrAHHMHamd3-YzEb1g",
+  authDomain: "space-crew-c8049.firebaseapp.com",
+  databaseURL: "https://space-crew-c8049-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "space-crew-c8049",
+  storageBucket: "space-crew-c8049.firebasestorage.app",
+  messagingSenderId: "834772361571",
+  appId: "1:834772361571:web:4063046a57a0a3d81e3356"
+};
+
+;
+
+/* ===== js/net.js ===== */
+/* 네트워크 계층: Firebase Realtime Database 또는 로컬 테스트(BroadcastChannel) */
+(function () {
+  'use strict';
+
+  function parts(p) { return String(p).split('/').filter(Boolean); }
+  function clone(v) { return v === undefined ? null : JSON.parse(JSON.stringify(v)); }
+  function isEmptyObj(o) { return o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).length === 0; }
+  function getAt(root, ps) {
+    let o = root;
+    for (const k of ps) { if (o == null || typeof o !== 'object') return null; o = o[k]; }
+    return o === undefined ? null : o;
+  }
+  // Firebase 처럼 null 값과 빈 객체는 저장하지 않는다
+  function strip(v) {
+    if (v === null || v === undefined) return null;
+    if (typeof v !== 'object' || Array.isArray(v)) return v;
+    const o = {};
+    for (const k in v) { const s = strip(v[k]); if (s !== null && !isEmptyObj(s)) o[k] = s; }
+    return o;
+  }
+  function setAt(root, ps, val) {
+    val = strip(clone(val));
+    if (!ps.length) return (val && typeof val === 'object') ? val : {};
+    const chain = [root];
+    let o = root;
+    for (let i = 0; i < ps.length - 1; i++) {
+      const k = ps[i];
+      if (o[k] == null || typeof o[k] !== 'object') { if (val === null) return root; o[k] = {}; }
+      o = o[k]; chain.push(o);
+    }
+    const last = ps[ps.length - 1];
+    if (val === null || isEmptyObj(val)) delete o[last]; else o[last] = val;
+    for (let i = chain.length - 1; i > 0; i--) {
+      if (isEmptyObj(chain[i])) delete chain[i - 1][ps[i - 1]]; else break;
+    }
+    return root;
+  }
+  function newKey() {
+    return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  /* ---------- 로컬 테스트 모드 ---------- */
+  function LocalNet() {
+    const ch = new BroadcastChannel('space-crew-local-v1');
+    const me = newKey();
+    let store = {};
+    const subs = [];
+    const onDisc = [];
+    let pending = false, synced = false, readyResolve;
+    const ready = new Promise(r => (readyResolve = r));
+
+    function notifySoon() {
+      if (pending) return;
+      pending = true;
+      queueMicrotask(() => { pending = false; notify(); });
+    }
+    function notify() {
+      for (const s of subs.slice()) {
+        if (s.dead) continue;
+        const v = getAt(store, s.ps);
+        if (s.kind === 'value') {
+          const j = JSON.stringify(v);
+          if (j !== s.last) { s.last = j; s.cb(clone(v)); }
+        } else {
+          const keys = v && typeof v === 'object' ? Object.keys(v) : [];
+          for (const k of keys) if (!s.seen.has(k)) s.cb(k, clone(v[k]));
+          s.seen = new Set(keys);
+        }
+      }
+    }
+    function applyOp(op) {
+      if (op.k === 'set') store = setAt(store, parts(op.p), op.v);
+      else if (op.k === 'update') {
+        for (const key of Object.keys(op.v)) store = setAt(store, parts(op.p).concat(parts(key)), op.v[key]);
+      }
+      notifySoon();
+    }
+    function send(op) { applyOp(op); ch.postMessage({ t: 'op', op }); return Promise.resolve(); }
+
+    ch.onmessage = (e) => {
+      const m = e.data;
+      if (!m) return;
+      if (m.t === 'op') applyOp(m.op);
+      else if (m.t === 'hello' && synced && Object.keys(store).length) ch.postMessage({ t: 'snap', to: m.from, store });
+      else if (m.t === 'snap' && m.to === me && !synced) { synced = true; store = m.store || {}; notifySoon(); readyResolve(); }
+    };
+    ch.postMessage({ t: 'hello', from: me });
+    setTimeout(() => { if (!synced) { synced = true; readyResolve(); } }, 400);
+    window.addEventListener('pagehide', () => { for (const op of onDisc) send(op); });
+
+    return {
+      mode: 'local',
+      ready,
+      onConnected: (cb) => { cb(true); return () => { }; },
+      now: () => Date.now(),
+      set: (p, v) => send({ k: 'set', p, v: clone(v) }),
+      update: (p, v) => send({ k: 'update', p, v: clone(v) }),
+      remove: (p) => send({ k: 'set', p, v: null }),
+      push: (p, v) => { const k = newKey(); send({ k: 'set', p: p + '/' + k, v: clone(v) }); return k; },
+      get: (p) => ready.then(() => clone(getAt(store, parts(p)))),
+      on: (p, cb) => {
+        const s = { kind: 'value', ps: parts(p), cb };
+        const v = getAt(store, s.ps);
+        s.last = JSON.stringify(v);
+        subs.push(s);
+        cb(clone(v));
+        return () => { s.dead = true; };
+      },
+      onChildAdded: (p, cb) => {
+        const s = { kind: 'child', ps: parts(p), cb, seen: new Set() };
+        subs.push(s); notifySoon();
+        return () => { s.dead = true; };
+      },
+      // 항목이 생기거나 바뀌거나 없어질 때 그 항목만 알려 준다
+      onChildren: (p, h) => {
+        const last = {};
+        const s = { kind: 'value', ps: parts(p), last: undefined, cb: v => {
+          v = v || {};
+          for (const k in v) { const j = JSON.stringify(v[k]); if (!(k in last)) { last[k] = j; h.added && h.added(k, v[k]); } else if (last[k] !== j) { last[k] = j; h.changed && h.changed(k, v[k]); } }
+          for (const k in last) if (!(k in v)) { delete last[k]; h.removed && h.removed(k); }
+        } };
+        const v0 = getAt(store, s.ps);
+        s.last = JSON.stringify(v0);
+        subs.push(s);
+        s.cb(clone(v0));
+        return () => { s.dead = true; };
+      },
+      onDisconnectSet: (p, v) => { onDisc.push({ k: 'set', p, v: clone(v) }); },
+      onDisconnectRemove: (p) => { onDisc.push({ k: 'set', p, v: null }); },
+    };
+  }
+
+  /* ---------- Firebase 모드 ---------- */
+  function FireNet(cfg) {
+    firebase.initializeApp(cfg);
+    const db = firebase.database();
+    let offset = 0;
+    db.ref('.info/serverTimeOffset').on('value', s => { offset = s.val() || 0; });
+    const ref = p => db.ref(p);
+    return {
+      mode: 'firebase',
+      ready: Promise.resolve(),
+      // 와이파이가 끊겼다 다시 이어지면 true 가 다시 온다
+      onConnected: (cb) => { const r = db.ref('.info/connected'); const h = s => cb(!!s.val()); r.on('value', h); return () => r.off('value', h); },
+      now: () => Date.now() + offset,
+      set: (p, v) => ref(p).set(clone(v)),
+      update: (p, v) => ref(p).update(clone(v)),
+      remove: (p) => ref(p).remove(),
+      push: (p, v) => { const r = ref(p).push(); r.set(clone(v)); return r.key; },
+      get: (p) => ref(p).get().then(s => s.val()),
+      on: (p, cb) => { const r = ref(p); const h = s => cb(s.val()); r.on('value', h); return () => r.off('value', h); },
+      onChildAdded: (p, cb) => { const r = ref(p); const h = s => cb(s.key, s.val()); r.on('child_added', h); return () => r.off('child_added', h); },
+      onChildren: (p, hs) => {
+        const r = ref(p);
+        const a = s => hs.added && hs.added(s.key, s.val()), c = s => hs.changed && hs.changed(s.key, s.val()), d = s => hs.removed && hs.removed(s.key);
+        r.on('child_added', a); r.on('child_changed', c); r.on('child_removed', d);
+        return () => { r.off('child_added', a); r.off('child_changed', c); r.off('child_removed', d); };
+      },
+      onDisconnectSet: (p, v) => ref(p).onDisconnect().set(clone(v)),
+      onDisconnectRemove: (p) => ref(p).onDisconnect().remove(),
+    };
+  }
+
+  window.Net = window.FIREBASE_CONFIG ? FireNet(window.FIREBASE_CONFIG) : LocalNet();
+})();
+
+;
+
+/* ===== js/common.js ===== */
+/* 공통: 게임 상수, 맵, 캐릭터 그리기, 도우미 함수 */
+'use strict';
+
+const GAME = {
+  SPEED: 290,          // 이동 속도 (px/초)
+  RADIUS: 22,          // 캐릭터 충돌 반경
+  KILL_RANGE: 110,
+  REPORT_RANGE: 140,
+  USE_RANGE: 95,
+  BUTTON_RANGE: 120,
+  VISION_CREW: 330,
+  VISION_IMP: 460,
+  MAX_PLAYERS: 14,
+  MIN_PLAYERS: 3,
+};
+
+const DEFAULT_SETTINGS = {
+  impostors: 1,
+  killCooldown: 25,
+  tasks: 4,
+  discuss: 60,
+  vote: 30,
+  confirmEject: true,
+  anonymousVotes: false,
+  maxPlayers: 14,
+  map: 'ship',
+  neutrals: 1,      // 중립 인원 (6명 이상일 때)
+  events: true,     // 맵 이벤트 (운석·해류·눈보라)
+  jobs: {},         // 끈 직업: { 직업id: false }
+};
+
+const COLORS = [
+  { id: 'red', name: '빨강', hex: '#e53935' },
+  { id: 'blue', name: '파랑', hex: '#1e88e5' },
+  { id: 'green', name: '초록', hex: '#43a047' },
+  { id: 'yellow', name: '노랑', hex: '#fdd835' },
+  { id: 'orange', name: '주황', hex: '#fb8c00' },
+  { id: 'purple', name: '보라', hex: '#8e24aa' },
+  { id: 'pink', name: '분홍', hex: '#ec407a' },
+  { id: 'cyan', name: '하늘', hex: '#4dd0e1' },
+  { id: 'brown', name: '갈색', hex: '#8d6e63' },
+  { id: 'white', name: '흰색', hex: '#eceff1' },
+  { id: 'lime', name: '연두', hex: '#c0ca33' },
+  { id: 'navy', name: '남색', hex: '#3949ab' },
+  { id: 'gray', name: '회색', hex: '#90a4ae' },
+  { id: 'teal', name: '청록', hex: '#00897b' },
+];
+function colorHex(id) { const c = COLORS.find(c => c.id === id); return c ? c.hex : '#9e9e9e'; }
+function colorName(id) { const c = COLORS.find(c => c.id === id); return c ? c.name : ''; }
+
+// 새 버전이 배포되면 화면 위에 알림을 띄운다 (1분마다 version.json 확인)
+function startUpdateCheck() {
+  if (!window.APP_VERSION || !window.fetch) return;
+  let shown = false;
+  const check = () => {
+    if (shown) return;
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then(j => {
+        if (!j || !j.v || j.v === window.APP_VERSION || shown) return;
+        shown = true;
+        const b = document.createElement('div');
+        b.className = 'update-banner';
+        b.innerHTML = '✨ 새 버전이 나왔어요! <button>새로고침</button>';
+        b.querySelector('button').onclick = () => location.reload();
+        document.body.appendChild(b);
+      })
+      .catch(() => { });
+  };
+  setTimeout(check, 5000);
+  setInterval(check, 60000);
+}
+
+// 인원에 따라 허용하는 배신자 수: 6명 이하 1명, 7~9명 2명, 10명 이상 3명
+function maxImpostors(n) { return n >= 10 ? 3 : n >= 7 ? 2 : 1; }
+
+// 맵 데이터와 setMap 은 js/maps.js 에 있다
+
+
+const SABOTAGE = {
+  lights: { name: '불 끄기', icon: '💡', alert: '정전! 스위치를 켜세요', critical: false },
+  comms: { name: '통신 끊기', icon: '📡', alert: '통신 장애! 안테나를 고치세요', critical: false },
+  oxygen: { name: '산소 고장', icon: '🫁', alert: '산소 고장! 키패드 2곳을 고치세요', critical: true },
+  reactor: { name: '엔진 과열', icon: '🔥', alert: '과열! 스캐너 2곳을 두 명이 동시에 누르세요', critical: true },
+};
+// 방해 공작을 고칠 수 있는 방 이름들
+function sabRooms(kind) {
+  const names = [];
+  MAP.fixes.forEach(f => { if (f.id === kind && !names.includes(roomName(f.room))) names.push(roomName(f.room)); });
+  return names.join(' · ');
+}
+// 맵 이벤트
+const MAP_EVENTS = {
+  meteor: { name: '운석 경보', icon: '☄️', warnSec: 6, lockSec: 8, stunSec: 3 },
+  current: { name: '해류', icon: '🌊', sec: 15, push: 170 },
+  blizzard: { name: '눈보라', icon: '🌨', sec: 12, vision: 0.55 },
+};
+const EVENT_GAP_SEC = [40, 70];   // 이벤트 사이 간격(초): 이 범위에서 무작위
+const SAB_CRITICAL_SEC = 45;
+const SAB_COOLDOWN_SEC = 30;
+const SAB_NEED_FAKE = 2;   // 배신자가 가짜 미션을 이만큼 해야 방해 공작·문 잠그기를 쓸 수 있다 (미션 수가 더 적으면 그만큼)
+const DOOR_CLOSE_SEC = 10;
+const DOOR_COOLDOWN_SEC = 25;
+const OXYGEN_CODE = '2580';
+
+const HATS = [
+  { id: '', name: '없음' }, { id: 'crown', name: '왕관' }, { id: 'cap', name: '모자' },
+  { id: 'ribbon', name: '리본' }, { id: 'flower', name: '꽃' }, { id: 'phones', name: '헤드폰' },
+  { id: 'wizard', name: '마법사' }, { id: 'sprout', name: '새싹' }, { id: 'party', name: '고깔' },
+];
+
+function roomName(id) { const r = MAP.rooms.find(r => r.id === id); return r ? r.name : ''; }
+function stationById(id) { return MAP.stations.find(s => s.id === id); }
+/* ---------- 모양 (방: 둥근 사각형·원·타원 / 복도: 굵은 곡선) ---------- */
+// 방 모양 s 안에 점이 있는지
+function shapeHas(s, x, y) {
+  if (s.rx != null) { const a = (x - s.cx) / s.rx, b = (y - s.cy) / s.ry; return a * a + b * b <= 1; }
+  if (s.cx != null) { const a = x - s.cx, b = y - s.cy; return a * a + b * b <= s.r * s.r; }
+  if (x < s.x || x > s.x + s.w || y < s.y || y > s.y + s.h) return false;
+  const r = s.r || 0;
+  if (!r) return true;
+  const cx = Math.max(s.x + r, Math.min(s.x + s.w - r, x)), cy = Math.max(s.y + r, Math.min(s.y + s.h - r, y));
+  const a = x - cx, b = y - cy;
+  return a * a + b * b <= r * r;
+}
+// 복도(굵기 w 인 선) 안에 점이 있는지
+function pathHas(c, x, y) {
+  const r2 = (c.w / 2) * (c.w / 2), p = c.pts;
+  for (let i = 0; i < p.length - 1; i++) {
+    const ax = p[i][0], ay = p[i][1], bx = p[i + 1][0], by = p[i + 1][1];
+    const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    let t = L ? ((x - ax) * dx + (y - ay) * dy) / L : 0;
+    t = Math.max(0, Math.min(1, t));
+    const ex = ax + dx * t - x, ey = ay + dy * t - y;
+    if (ex * ex + ey * ey <= r2) return true;
+  }
+  return false;
+}
+// 맵 m 에서 걸을 수 있는 곳인지 (느린 계산 — 맵을 준비할 때 격자로 미리 계산해 둔다)
+function walkRaw(m, x, y) {
+  for (const s of m.rooms) if (shapeHas(s, x, y)) return true;
+  for (const c of m.corridors) if (pathHas(c, x, y)) return true;
+  return false;
+}
+const GRID = 8;
+function buildGrid(m) {
+  const W = Math.ceil(m.w / GRID), H = Math.ceil(m.h / GRID);
+  const g = new Uint8Array(W * H);
+  // 모양마다 자기 둘레 상자 안의 칸만 검사한다 (맵 전체를 모양 수만큼 도는 것보다 훨씬 빠름)
+  const mark = (x0, y0, x1, y1, has) => {
+    const gx0 = Math.max(0, Math.floor(x0 / GRID)), gy0 = Math.max(0, Math.floor(y0 / GRID));
+    const gx1 = Math.min(W - 1, Math.floor(x1 / GRID)), gy1 = Math.min(H - 1, Math.floor(y1 / GRID));
+    for (let y = gy0; y <= gy1; y++) for (let x = gx0; x <= gx1; x++) {
+      const i = y * W + x;
+      if (!g[i] && has(x * GRID + GRID / 2, y * GRID + GRID / 2)) g[i] = 1;
+    }
+  };
+  for (const s of m.rooms) {
+    const b = s.rx != null ? [s.cx - s.rx, s.cy - s.ry, s.cx + s.rx, s.cy + s.ry]
+      : s.cx != null ? [s.cx - s.r, s.cy - s.r, s.cx + s.r, s.cy + s.r] : [s.x, s.y, s.x + s.w, s.y + s.h];
+    mark(b[0], b[1], b[2], b[3], (x, y) => shapeHas(s, x, y));
+  }
+  for (const c of m.corridors) {
+    const h = c.w / 2;
+    for (let i = 0; i < c.pts.length - 1; i++) {
+      const a = c.pts[i], b = c.pts[i + 1], seg = { w: c.w, pts: [a, b] };
+      mark(Math.min(a[0], b[0]) - h, Math.min(a[1], b[1]) - h, Math.max(a[0], b[0]) + h, Math.max(a[1], b[1]) + h, (x, y) => pathHas(seg, x, y));
+    }
+  }
+  m.grid = g; m.gridW = W; m.gridH = H;
+}
+function inWalk(x, y) {
+  const gx = Math.floor(x / GRID), gy = Math.floor(y / GRID);
+  if (gx < 0 || gy < 0 || gx >= MAP.gridW || gy >= MAP.gridH) return false;
+  return MAP.grid[gy * MAP.gridW + gx] === 1;
+}
+// 방 모양을 그리기 위한 경로 (e 만큼 넓혀서)
+function shapePath(g, s, e) {
+  e = e || 0;
+  g.beginPath();
+  if (s.rx != null) g.ellipse(s.cx, s.cy, s.rx + e, s.ry + e, 0, 0, Math.PI * 2);
+  else if (s.cx != null) g.arc(s.cx, s.cy, s.r + e, 0, Math.PI * 2);
+  else rrect(g, s.x - e, s.y - e, s.w + 2 * e, s.h + 2 * e, Math.max(1, Math.min((s.r || 0) + e, (s.w + 2 * e) / 2, (s.h + 2 * e) / 2)));
+}
+function corridorPath(g, c) {
+  g.beginPath();
+  c.pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]));
+  if (c.closed) g.closePath();
+}
+// 걸을 수 있는 곳 전체를 한 색으로 칠하기 (e 만큼 넓혀서: 벽 그릴 때 사용)
+function paintWalk(g, m, color, e) {
+  e = e || 0;
+  g.save();
+  g.fillStyle = color; g.strokeStyle = color; g.lineCap = 'round'; g.lineJoin = 'round';
+  m.corridors.forEach(c => { corridorPath(g, c); g.lineWidth = c.w + 2 * e; g.stroke(); });
+  m.rooms.forEach(s => { shapePath(g, s, e); g.fill(); });
+  g.restore();
+}
+function shapeBox(s) {
+  if (s.rx != null) return { x: s.cx - s.rx, y: s.cy - s.ry, w: s.rx * 2, h: s.ry * 2 };
+  if (s.cx != null) return { x: s.cx - s.r, y: s.cy - s.r, w: s.r * 2, h: s.r * 2 };
+  return { x: s.x, y: s.y, w: s.w, h: s.h };
+}
+function inRect(x, y, r) { return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
+// closed: 지금 잠긴 문 목록
+function isOpen(x, y, closed) {
+  if (!inWalk(x, y)) return false;
+  for (const o of MAP.obstacles) if (inRect(x, y, o)) return false;
+  if (closed) for (const d of closed) if (inRect(x, y, d)) return false;
+  return true;
+}
+function canStand(x, y, closed) {
+  const r = GAME.RADIUS;
+  return isOpen(x, y, closed) && isOpen(x - r, y, closed) && isOpen(x + r, y, closed) && isOpen(x, y - r, closed) && isOpen(x, y + r * 0.6, closed);
+}
+function closedDoors(state, now) {
+  const out = [];
+  const d = (state && state.doors) || {};
+  for (const room in d) if (d[room] > now) MAP.doors.forEach(x => { if (x.room === room) out.push(x); });
+  return out;
+}
+// 두 점 사이가 벽에 막히지 않았는지
+// 눈으로 볼 수 있는 곳: 벽과 잠긴 문만 시야를 가린다 (탁자·상자 같은 가구 너머는 보인다)
+function seeThrough(x, y, closed) {
+  if (!inWalk(x, y)) return false;
+  if (closed) for (const d of closed) if (inRect(x, y, d)) return false;
+  return true;
+}
+function lineOfSight(a, b, closed) {
+  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+  const n = Math.ceil(len / 12);
+  for (let i = 1; i < n; i++) {
+    if (!seeThrough(a.x + dx * i / n, a.y + dy * i / n, closed)) return false;
+  }
+  return true;
+}
+// 계단을 타면 도착 계단 옆의 빈자리(아래 → 위 → 오른쪽 → 왼쪽 순)에 내린다
+const STAIR_LAND = 80;
+function stairLanding(st) {
+  const tries = [[0, STAIR_LAND], [0, -STAIR_LAND], [STAIR_LAND, 0], [-STAIR_LAND, 0], [0, 45], [0, -45]];
+  for (const [dx, dy] of tries) if (canStand(st.x + dx, st.y + dy)) return { x: st.x + dx, y: st.y + dy };
+  return { x: st.x, y: st.y };
+}
+// 몇 층인지 (맵 아래쪽 floorY 아래는 2층)
+function floorAt(y) { return MAP.floorY && y > MAP.floorY ? 2 : 1; }
+function roomAt(x, y) {
+  for (const r of MAP.rooms) if (shapeHas(r, x, y)) return r;
+  return null;
+}
+// 회의 후 중앙 홀 탁자 주변 자리
+function spawnSlot(i, n) {
+  const a = (i / Math.max(1, n)) * Math.PI * 2 - Math.PI / 2;
+  const big = n > 10 ? 1.25 : 1;
+  return { x: MAP.button.x + Math.cos(a) * 200 * big, y: MAP.button.y + Math.sin(a) * 150 * big };
+}
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+// 참가 순서대로 정렬된 플레이어 id 목록
+function orderedIds(players, ids) {
+  ids = ids || Object.keys(players || {});
+  return ids.slice().sort((a, b) => ((players[a] || {}).joinedAt || 0) - ((players[b] || {}).joinedAt || 0) || (a < b ? -1 : 1));
+}
+
+/* ---------- 캐릭터 그리기 (우주 탐사대원) ---------- */
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  const f = amt < 0 ? 1 + amt : 1;
+  const add = amt > 0 ? 255 * amt : 0;
+  r = Math.min(255, Math.round(r * f + add)); g = Math.min(255, Math.round(g * f + add)); b = Math.min(255, Math.round(b * f + add));
+  return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+}
+function rrect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function drawCrew(ctx, x, y, hex, o) {
+  o = o || {};
+  const s = o.scale || 1, f = o.facing < 0 ? -1 : 1, t = o.walk || 0;
+  const dark = shade(hex, -0.45);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s * f, s);
+  if (o.ghost) ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#0b0f1a';
+  if (!o.ghost) {
+    ctx.fillStyle = 'rgba(0,0,0,.35)';
+    ctx.beginPath(); ctx.ellipse(0, 22, 20, 6, 0, 0, Math.PI * 2); ctx.fill();
+    // 다리
+    const lg = o.lg != null ? o.lg : (o.moving ? Math.sin(t) * 4 : 0);
+    ctx.fillStyle = dark;
+    rrect(ctx, -14, 8 + lg, 11, 14, 4); ctx.fill(); ctx.stroke();
+    rrect(ctx, 3, 8 - lg, 11, 14, 4); ctx.fill(); ctx.stroke();
+  }
+  // 몸통 (우주복)
+  ctx.fillStyle = hex;
+  rrect(ctx, -18, -14, 36, 28, 11); ctx.fill(); ctx.stroke();
+  // 가슴 엠블럼 (별)
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 2.2 : 5;
+    ctx.lineTo(-6 + Math.cos(a) * rr, 1 + Math.sin(a) * rr);
+  }
+  ctx.closePath(); ctx.fill();
+  // 팔
+  ctx.fillStyle = shade(hex, -0.15);
+  rrect(ctx, 13, -8, 9, 16, 4); ctx.fill(); ctx.stroke();
+  // 헬멧
+  ctx.fillStyle = '#eef3f8';
+  ctx.beginPath(); ctx.arc(0, -26, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // 바이저
+  const g = ctx.createLinearGradient(0, -34, 0, -18);
+  g.addColorStop(0, '#3d5a80'); g.addColorStop(1, '#13203a');
+  ctx.fillStyle = g;
+  rrect(ctx, -6, -33, 19, 13, 6); ctx.fill();
+  ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.7)';
+  ctx.beginPath(); ctx.arc(7, -29, 2.5, 0, Math.PI * 2); ctx.fill();
+  if (o.dead) {
+    ctx.strokeStyle = '#ff5252'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(-2, -31); ctx.lineTo(9, -22); ctx.moveTo(9, -31); ctx.lineTo(-2, -22); ctx.stroke();
+  }
+  if (o.hat) drawHat(ctx, o.hat, hex);
+  else {
+    // 안테나
+    ctx.strokeStyle = '#0b0f1a'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(-4, -41); ctx.lineTo(-8, -50); ctx.stroke();
+    ctx.fillStyle = hex;
+    ctx.beginPath(); ctx.arc(-8, -51, 4, 0, Math.PI * 2); ctx.fill(); ctx.lineWidth = 2; ctx.stroke();
+  }
+  ctx.restore();
+}
+// 헬멧 꼭대기(0,-42) 위에 모자를 그린다
+function drawHat(ctx, id, hex) {
+  ctx.lineWidth = 2; ctx.strokeStyle = '#0b0f1a';
+  const P = (pts, fill) => { ctx.fillStyle = fill; ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.closePath(); ctx.fill(); ctx.stroke(); };
+  const C = (x, y, r, fill) => { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); };
+  if (id === 'crown') {
+    P([[-12, -38], [-12, -50], [-6, -44], [0, -53], [6, -44], [12, -50], [12, -38]], '#ffd54f');
+    C(0, -47, 2, '#e53935');
+  } else if (id === 'cap') {
+    ctx.fillStyle = hex; ctx.beginPath(); ctx.arc(0, -38, 14, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    P([[4, -39], [22, -39], [22, -35], [4, -35]], shade(hex, -0.3));
+  } else if (id === 'ribbon') {
+    P([[0, -42], [-14, -52], [-14, -36]], '#ff4081');
+    P([[0, -42], [14, -52], [14, -36]], '#ff4081');
+    C(0, -43, 4, '#f50057');
+  } else if (id === 'flower') {
+    ['#fff176', '#fff176', '#fff176', '#fff176', '#fff176'].forEach((c, i) => {
+      const a = i * Math.PI * 2 / 5; C(6 + Math.cos(a) * 6, -46 + Math.sin(a) * 6, 4.5, '#f48fb1');
+    });
+    C(6, -46, 4, '#ffeb3b');
+  } else if (id === 'phones') {
+    ctx.strokeStyle = '#263238'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(0, -28, 18, Math.PI * 1.05, Math.PI * 1.95); ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#0b0f1a';
+    P([[-21, -32], [-14, -32], [-14, -20], [-21, -20]], '#26c6da');
+    P([[14, -32], [21, -32], [21, -20], [14, -20]], '#26c6da');
+  } else if (id === 'wizard') {
+    P([[-16, -38], [16, -38], [4, -72]], '#5e35b1');
+    ctx.fillStyle = '#ffd54f'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('★', 2, -48);
+  } else if (id === 'sprout') {
+    ctx.strokeStyle = '#2e7d32'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, -41); ctx.lineTo(0, -52); ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#0b0f1a';
+    ctx.fillStyle = '#66bb6a';
+    ctx.beginPath(); ctx.ellipse(-7, -54, 8, 4, -0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(7, -54, 8, 4, 0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (id === 'party') {
+    P([[-11, -39], [11, -39], [0, -66]], '#29b6f6');
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-6, -47); ctx.lineTo(6, -47); ctx.moveTo(-3, -55); ctx.lineTo(3, -55); ctx.stroke();
+    ctx.strokeStyle = '#0b0f1a';
+    C(0, -67, 4, '#ff7043');
+  }
+}
+function drawVent(ctx, v, open) {
+  ctx.save();
+  ctx.fillStyle = '#11151f'; ctx.strokeStyle = '#7d8aa8'; ctx.lineWidth = 3;
+  rrect(ctx, v.x - 26, v.y - 16, 52, 32, 6); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = open ? '#ff5252' : '#4a5672'; ctx.lineWidth = 3;
+  for (let i = -16; i <= 16; i += 8) { ctx.beginPath(); ctx.moveTo(v.x + i, v.y - 10); ctx.lineTo(v.x + i, v.y + 10); ctx.stroke(); }
+  ctx.restore();
+}
+// 색을 어둡게 (k: 0 = 검정, 1 = 그대로)
+function darken(hex, k) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  const r = Math.round(((n >> 16) & 255) * k), g = Math.round(((n >> 8) & 255) * k), b = Math.round((n & 255) * k);
+  return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+}
+// 폭탄에 터진 몸: 그을린 폭발 자국 + 까맣게 탄 몸 + 연기와 불씨
+function drawBombBody(ctx, x, y, hex) {
+  ctx.save();
+  ctx.translate(x, y);
+  // 그을린 자국 (들쭉날쭉한 별 모양)
+  ctx.fillStyle = 'rgba(20,14,10,.75)';
+  ctx.beginPath();
+  for (let i = 0; i < 18; i++) {
+    const a = i / 18 * Math.PI * 2, r = (i % 2 ? 40 : 66) + ((i * 37) % 11);
+    const px = Math.cos(a) * r, py = Math.sin(a) * r * 0.5 + 6;
+    i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,120,30,.18)';
+  ctx.beginPath(); ctx.ellipse(0, 6, 34, 14, 0, 0, Math.PI * 2); ctx.fill();
+  // 까맣게 탄 몸
+  ctx.save();
+  ctx.rotate(-Math.PI / 2);
+  drawCrew(ctx, 0, 0, darken(hex, 0.28), { dead: true });
+  ctx.restore();
+  // 불씨
+  ctx.fillStyle = '#ff9800';
+  [[-30, 2], [24, -6], [36, 12], [-14, 18], [8, -14]].forEach(([px, py]) => { ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill(); });
+  // 연기
+  const t = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+  for (let i = 0; i < 3; i++) {
+    const k = (t * 0.5 + i / 3) % 1;
+    ctx.fillStyle = 'rgba(120,120,120,' + (0.45 * (1 - k)).toFixed(2) + ')';
+    ctx.beginPath(); ctx.arc(-14 + i * 14 + Math.sin(t + i) * 6, -10 - k * 60, 10 + k * 14, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawBody(ctx, x, y, hex, bomb) {
+  if (bomb) return drawBombBody(ctx, x, y, hex);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(255,40,40,.25)';
+  ctx.beginPath(); ctx.ellipse(0, 6, 46, 18, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.rotate(-Math.PI / 2);
+  drawCrew(ctx, 0, 0, hex, { dead: true });
+  ctx.restore();
+}
+function avatarCanvas(hex, size, o) {
+  const c = document.createElement('canvas');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  c.width = size * dpr; c.height = size * dpr;
+  c.style.width = size + 'px'; c.style.height = size + 'px';
+  const ctx = c.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const s = size / 100;
+  drawCrew(ctx, size / 2, size * 0.74, hex, Object.assign({ scale: s }, o || {}));
+  return c;
+}
+
+;
+
+/* ===== js/maps.js ===== */
+/* 맵 데이터
+ *  rooms      : 방 모양 목록. 한 방이 모양 여러 개로 이루어질 수 있다(같은 id)
+ *               R(x,y,w,h,둥근정도) 둥근 사각형 · C(중심x,중심y,반지름) 원 · E(중심x,중심y,가로반지름,세로반지름) 타원
+ *  corridors  : 복도. PATH(굵기, [[x,y],[x,y]...]) 점들을 이은 굵은 선. CURVE() 로 휘어진 길을 만들 수 있다
+ *  obstacles  : 방 안의 가구·기계 (지나갈 수 없음, 시야는 가리지 않음)
+ *  stations   : 미션 장치, button: 긴급 버튼, stairs: 계단(to 로 연결), floorY: 이 y 아래는 2층
+ *  vents      : 환풍구(links 로 연결), fixes: 방해 공작 수리 장치(lights a / comms a / oxygen a,b / reactor a,b)
+ *  consoles   : cams, admin, vitals, cameras: 보안 카메라 4대
+ * 좌표는 MAP_SCALE 을 곱하기 전 값이다.
+ */
+'use strict';
+
+const R = (x, y, w, h, r) => ({ x, y, w, h, r: r == null ? 50 : r });
+const C = (cx, cy, r) => ({ cx, cy, r });
+const E = (cx, cy, rx, ry) => ({ cx, cy, rx, ry });
+const box = (x, y, w, h) => ({ x, y, w, h });
+function ROOM(id, name, tint, shapes) {
+  return shapes.map((s, i) => Object.assign({ id, name, tint, sub: i > 0 }, s));
+}
+const PATH = (w, pts) => ({ w, pts });
+// 세 점으로 휘어진 길 (2차 곡선을 점 n 개로)
+function CURVE(w, a, b, c, n) {
+  n = n || 10;
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, u = 1 - t;
+    pts.push([u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1]]);
+  }
+  return { w, pts };
+}
+// 원형으로 도는 복도
+function RING(cx, cy, r, w, n) {
+  n = n || 64;
+  const pts = [];
+  for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+  return { w, pts, closed: true };
+}
+
+const MAPS = {};
+
+/* 1. 우주탐사선: 둥근 엔진 두 개와 둥근 뱃머리가 달린 우주선, 휘어진 복도 */
+MAPS.ship = {
+  id: 'ship', name: '우주탐사선', icon: '🚀', event: 'meteor', bg: '#04060d', dots: '255,255,255',
+  wall: '#6b7a99', wallIn: '#39445e', floor: '#20283a',
+  w: 2600, h: 2500, floorY: 1780,
+  rooms: [].concat(
+    ROOM('hall', '중앙 홀', '#2d3542', [E(1260, 800, 300, 270)]),
+    ROOM('bridge', '조종실', '#22344e', [R(2050, 600, 270, 400, 60), C(2380, 800, 130)]),
+    ROOM('lab', '연구실', '#2e2c42', [R(980, 90, 420, 220, 50), R(1400, 90, 160, 330, 50)]),
+    ROOM('med', '의무실', '#25393c', [R(520, 160, 320, 260, 60)]),
+    ROOM('comms', '통신실', '#273244', [C(1910, 280, 172)]),
+    ROOM('engine', '엔진실', '#3b302b', [R(80, 420, 360, 300, 60), C(70, 570, 75)]),
+    ROOM('power', '전력실', '#3d3223', [R(80, 1000, 360, 300, 60), C(70, 1150, 75)]),
+    ROOM('oxy', '산소실', '#243c30', [R(560, 1260, 300, 280, 60), C(920, 1400, 80)]),
+    ROOM('storage', '창고', '#3c3728', [R(1080, 1300, 480, 260, 60), R(1180, 1220, 200, 130, 40)]),
+    ROOM('deck', '전망대', '#26304a', [C(900, 2150, 230)]),
+    ROOM('quarters', '승무원 숙소', '#3a2e3a', [R(1500, 1950, 420, 300, 60), R(1500, 2240, 200, 160, 50)]),
+    ROOM('garden', '우주 온실', '#24402c', [E(2330, 2130, 200, 250)]),
+  ),
+  corridors: [
+    CURVE(90, [1540, 805], [1850, 760], [2080, 790]),           // 홀 → 조종실
+    PATH(90, [[645, 380], [640, 560], [630, 800], [650, 1050], [700, 1200], [705, 1300]]), // 왼쪽 세로길
+    PATH(90, [[645, 805], [820, 800], [980, 800]]),             // 왼쪽 → 홀
+    CURVE(90, [420, 600], [540, 640], [645, 610]),              // 엔진실 → 왼쪽 길
+    CURVE(90, [420, 1140], [540, 1110], [660, 1140]),           // 전력실 → 왼쪽 길
+    PATH(90, [[1255, 290], [1255, 420], [1260, 560]]),          // 연구실 → 홀
+    CURVE(90, [1540, 300], [1650, 330], [1760, 280]),           // 연구실 → 통신실
+    CURVE(90, [820, 245], [910, 210], [1000, 230]),             // 의무실 → 연구실
+    CURVE(90, [1990, 420], [2000, 530], [2090, 640]),           // 통신실 → 조종실 뒷길
+    PATH(90, [[2165, 990], [2175, 1200], [2100, 1380], [1900, 1410], [1540, 1410]]), // 조종실 → 창고 긴 길
+    PATH(90, [[1265, 1060], [1270, 1160], [1280, 1250]]),       // 홀 → 창고
+    CURVE(90, [920, 1400], [1000, 1440], [1100, 1420]),         // 산소실 → 창고
+    CURVE(90, [1110, 2130], [1300, 2080], [1510, 2100]),        // 2층: 전망대 → 숙소
+    CURVE(90, [1900, 2100], [2020, 2060], [2150, 2110]),        // 2층: 숙소 → 온실
+  ],
+  obstacles: [
+    box(200, 500, 120, 140), box(200, 1080, 120, 140), box(1050, 150, 200, 40),
+    box(640, 1320, 80, 80), box(1150, 1360, 80, 80), box(1450, 1450, 70, 70),
+    box(860, 2110, 80, 80), box(2250, 2050, 150, 60),
+  ],
+  stairs: [
+    { id: 'st1', x: 1440, y: 980, to: 'st2' },
+    { id: 'st2', x: 900, y: 1990, to: 'st1' },
+    { id: 'st3', x: 2250, y: 860, to: 'st4' },
+    { id: 'st4', x: 2330, y: 2320, to: 'st3' },
+  ],
+  stations: [
+    { id: 'e1', room: 'engine', name: '엔진 연료 넣기', type: 'hold', x: 380, y: 470 },
+    { id: 'e2', room: 'engine', name: '엔진 전선 연결', type: 'wires', x: 130, y: 690 },
+    { id: 'p1', room: 'power', name: '전력 분배', type: 'slider', x: 380, y: 1040 },
+    { id: 'p2', room: 'power', name: '배터리 패턴', type: 'simon', x: 120, y: 1270 },
+    { id: 'm1', room: 'med', name: '약품 순서 정리', type: 'sequence', x: 580, y: 200 },
+    { id: 'm2', room: 'med', name: '체온 조절', type: 'slider', x: 790, y: 380 },
+    { id: 'l1', room: 'lab', name: '샘플 패턴 기억', type: 'simon', x: 1020, y: 260 },
+    { id: 'l2', room: 'lab', name: '현미경 초점 맞추기', type: 'slider', x: 1500, y: 380 },
+    { id: 'l3', room: 'lab', name: '연구 자료 올리기', type: 'download', x: 1330, y: 130 },
+    { id: 'c1', room: 'comms', name: '통신선 연결', type: 'wires', x: 1800, y: 210 },
+    { id: 'c2', room: 'comms', name: '통신 암호 입력', type: 'code', x: 2010, y: 360 },
+    { id: 'c3', room: 'comms', name: '데이터 내려받기', type: 'download', x: 2010, y: 200 },
+    { id: 'f1', room: 'hall', name: '쓰레기 비우기', type: 'hold', x: 1080, y: 960 },
+    { id: 'b1', room: 'bridge', name: '항로 좌표 입력', type: 'code', x: 2200, y: 640 },
+    { id: 'b2', room: 'bridge', name: '점화 순서 누르기', type: 'sequence', x: 2250, y: 970 },
+    { id: 'b3', room: 'bridge', name: '운석 부수기', type: 'meteor', x: 2450, y: 800 },
+    { id: 'o1', room: 'oxy', name: '산소 필터 청소', type: 'hold', x: 800, y: 1500 },
+    { id: 's1', room: 'storage', name: '화물 번호 정리', type: 'sequence', x: 1500, y: 1340 },
+    { id: 's2', room: 'storage', name: '화물 전선 연결', type: 'wires', x: 1120, y: 1520 },
+    { id: 'u1', room: 'deck', name: '별자리 순서 맞추기', type: 'sequence', x: 720, y: 2150 },
+    { id: 'u2', room: 'quarters', name: '침대 정리하기', type: 'hold', x: 1560, y: 1990 },
+    { id: 'u3', room: 'garden', name: '화분에 물 주기', type: 'hold', x: 2230, y: 1980 },
+    { id: 'u4', room: 'garden', name: '씨앗 심기', type: 'wires', x: 2440, y: 2150 },
+  ],
+  button: { x: 1260, y: 800 },
+  vents: [
+    { id: 'v1', room: 'engine', x: 110, y: 460, links: ['v2', 'v3'] },
+    { id: 'v2', room: 'med', x: 790, y: 200, links: ['v1', 'v3'] },
+    { id: 'v3', room: 'oxy', x: 930, y: 1420, links: ['v1', 'v2'] },
+    { id: 'v4', room: 'lab', x: 1510, y: 130, links: ['v5', 'v6'] },
+    { id: 'v5', room: 'hall', x: 1090, y: 640, links: ['v4', 'v6'] },
+    { id: 'v6', room: 'storage', x: 1300, y: 1530, links: ['v4', 'v5'] },
+    { id: 'v7', room: 'comms', x: 1800, y: 370, links: ['v8', 'v9'] },
+    { id: 'v8', room: 'bridge', x: 2100, y: 640, links: ['v7', 'v9'] },
+    { id: 'v9', room: 'power', x: 260, y: 1270, links: ['v7', 'v8'] },
+  ],
+  fixes: [
+    { id: 'lights', part: 'a', room: 'power', x: 390, y: 1260, name: '전기 스위치' },
+    { id: 'comms', part: 'a', room: 'comms', x: 1910, y: 140, name: '통신 안테나' },
+    { id: 'oxygen', part: 'a', room: 'oxy', x: 610, y: 1500, name: '산소 키패드' },
+    { id: 'oxygen', part: 'b', room: 'bridge', x: 2360, y: 700, name: '산소 키패드' },
+    { id: 'reactor', part: 'a', room: 'engine', x: 390, y: 670, name: '엔진 손 스캐너' },
+    { id: 'reactor', part: 'b', room: 'power', x: 120, y: 1050, name: '엔진 손 스캐너' },
+  ],
+  consoles: [
+    { id: 'cams', room: 'bridge', x: 2100, y: 960, name: '보안 카메라' },
+    { id: 'admin', room: 'hall', x: 1440, y: 640, name: '승무원 위치판' },
+    { id: 'vitals', room: 'med', x: 580, y: 370, name: '생체 신호' },
+  ],
+  cameras: [
+    { name: '홀 서쪽 복도', x: 820, y: 800 },
+    { name: '홀 동쪽 복도', x: 1800, y: 785 },
+    { name: '왼쪽 세로길', x: 640, y: 1000 },
+    { name: '조종실 뒷길', x: 2010, y: 540 },
+  ],
+};
+
+/* 2. 해저 연구기지: 둥근 돔들을 휘어진 관 모양 통로로 이은 바닷속 기지 */
+MAPS.sea = {
+  id: 'sea', name: '해저 연구기지', icon: '🐠', event: 'current', bg: '#021019', dots: '120,200,255',
+  wall: '#4f8fa8', wallIn: '#1f4a5c', floor: '#163240',
+  w: 2700, h: 2400, floorY: 1780,
+  rooms: [].concat(
+    ROOM('hall', '중앙 광장', '#1f3c46', [C(1400, 850, 270)]),
+    ROOM('dock', '잠수정 도크', '#1d3a4a', [R(100, 700, 380, 320, 70)]),
+    ROOM('lab', '해양 연구실', '#21364f', [C(650, 330, 180)]),
+    ROOM('mess', '식당', '#3a3426', [E(1400, 250, 210, 150)]),
+    ROOM('comms', '통신탑', '#24304a', [R(2050, 90, 200, 390, 80)]),
+    ROOM('tank', '대형 수족관', '#123f52', [C(2350, 850, 240)]),
+    ROOM('med', '의무실', '#23403e', [C(650, 1380, 180)]),
+    ROOM('power', '발전실', '#3d3324', [R(1180, 1300, 440, 240, 60), C(1700, 1460, 90)]),
+    ROOM('oxy', '산소 공급실', '#1f4234', [E(2150, 1420, 190, 150)]),
+    ROOM('dome', '관측 돔', '#1c3550', [C(1400, 2150, 230)]),
+    ROOM('dorm', '연구원 숙소', '#33304a', [R(500, 1950, 420, 320, 70)]),
+    ROOM('scope', '잠망경실', '#1d4040', [E(2290, 2100, 200, 160)]),
+  ),
+  corridors: [
+    PATH(95, [[460, 850], [700, 830], [900, 870], [1140, 850]]),   // 도크 → 광장 (물결)
+    CURVE(95, [1660, 850], [1890, 790], [2120, 850]),             // 광장 → 수족관
+    PATH(95, [[1400, 390], [1390, 480], [1400, 600]]),            // 식당 → 광장
+    PATH(95, [[1400, 1110], [1410, 1200], [1400, 1310]]),         // 광장 → 발전실
+    CURVE(95, [810, 290], [1000, 190], [1200, 240]),              // 연구실 → 식당
+    CURVE(95, [1600, 240], [1830, 180], [2060, 250]),             // 식당 → 통신탑
+    CURVE(95, [2150, 470], [2170, 590], [2290, 640]),             // 통신탑 → 수족관
+    CURVE(95, [600, 500], [440, 560], [400, 720]),                // 연구실 → 도크
+    CURVE(95, [400, 1000], [440, 1170], [590, 1230]),             // 도크 → 의무실
+    CURVE(95, [820, 1390], [1000, 1440], [1190, 1400]),           // 의무실 → 발전실
+    CURVE(95, [1780, 1450], [1880, 1400], [1970, 1420]),          // 발전실 → 산소 공급실
+    CURVE(95, [2300, 1080], [2290, 1210], [2190, 1280]),          // 수족관 → 산소 공급실
+    CURVE(95, [900, 2110], [1050, 2190], [1180, 2150]),           // 2층: 숙소 → 관측 돔
+    CURVE(95, [1620, 2150], [1860, 2080], [2100, 2100]),          // 2층: 관측 돔 → 잠망경실
+  ],
+  obstacles: [
+    box(2290, 790, 120, 120), box(150, 860, 200, 90), box(1340, 230, 120, 60),
+    box(600, 220, 120, 40), box(1450, 1420, 100, 80), box(1360, 2110, 80, 80), box(560, 2050, 160, 60),
+  ],
+  stairs: [
+    { id: 'st1', x: 1580, y: 910, to: 'st2' },
+    { id: 'st2', x: 1400, y: 1990, to: 'st1' },
+    { id: 'st3', x: 430, y: 860, to: 'st4' },
+    { id: 'st4', x: 560, y: 2220, to: 'st3' },
+  ],
+  stations: [
+    { id: 'd1', room: 'dock', name: '잠수정 연료 넣기', type: 'hold', x: 150, y: 750 },
+    { id: 'd2', room: 'dock', name: '도크 전선 연결', type: 'wires', x: 420, y: 970 },
+    { id: 'l1', room: 'lab', name: '해초 샘플 기억', type: 'simon', x: 510, y: 330 },
+    { id: 'l2', room: 'lab', name: '현미경 초점 맞추기', type: 'slider', x: 790, y: 330 },
+    { id: 'm1', room: 'mess', name: '식판 번호 정리', type: 'sequence', x: 1250, y: 250 },
+    { id: 'm2', room: 'mess', name: '음식 데우기', type: 'hold', x: 1550, y: 250 },
+    { id: 'c1', room: 'comms', name: '안테나 선 연결', type: 'wires', x: 2100, y: 210 },
+    { id: 'c2', room: 'comms', name: '통신 암호 입력', type: 'code', x: 2200, y: 420 },
+    { id: 'h1', room: 'hall', name: '쓰레기 비우기', type: 'hold', x: 1190, y: 950 },
+    { id: 'h2', room: 'hall', name: '탐사 자료 올리기', type: 'download', x: 1610, y: 750 },
+    { id: 't1', room: 'tank', name: '물고기 먹이 순서', type: 'sequence', x: 2170, y: 760 },
+    { id: 't2', room: 'tank', name: '수질 맞추기', type: 'slider', x: 2530, y: 940 },
+    { id: 't3', room: 'tank', name: '해파리 쫓아내기', type: 'meteor', x: 2350, y: 1040 },
+    { id: 'e1', room: 'med', name: '체온 조절', type: 'slider', x: 510, y: 1380 },
+    { id: 'e2', room: 'med', name: '약품 순서 정리', type: 'sequence', x: 710, y: 1500 },
+    { id: 'p1', room: 'power', name: '전력 분배', type: 'slider', x: 1230, y: 1490 },
+    { id: 'p2', room: 'power', name: '배터리 패턴', type: 'simon', x: 1570, y: 1350 },
+    { id: 'o1', room: 'oxy', name: '산소 필터 청소', type: 'hold', x: 2020, y: 1420 },
+    { id: 'u1', room: 'dome', name: '별 관측 기록', type: 'sequence', x: 1230, y: 2150 },
+    { id: 'u2', room: 'dorm', name: '침낭 정리하기', type: 'hold', x: 870, y: 2000 },
+    { id: 'u3', room: 'scope', name: '잠망경 초점 맞추기', type: 'slider', x: 2410, y: 2040 },
+    { id: 'u4', room: 'scope', name: '심해 사진 내려받기', type: 'download', x: 2410, y: 2170 },
+  ],
+  button: { x: 1400, y: 850 },
+  vents: [
+    { id: 'v1', room: 'dock', x: 150, y: 980, links: ['v2', 'v3'] },
+    { id: 'v2', room: 'lab', x: 720, y: 440, links: ['v1', 'v3'] },
+    { id: 'v3', room: 'med', x: 580, y: 1490, links: ['v1', 'v2'] },
+    { id: 'v4', room: 'mess', x: 1490, y: 350, links: ['v5', 'v6'] },
+    { id: 'v5', room: 'hall', x: 1190, y: 750, links: ['v4', 'v6'] },
+    { id: 'v6', room: 'power', x: 1715, y: 1495, links: ['v4', 'v5'] },
+    { id: 'v7', room: 'comms', x: 2100, y: 420, links: ['v8', 'v9'] },
+    { id: 'v8', room: 'tank', x: 2430, y: 660, links: ['v7', 'v9'] },
+    { id: 'v9', room: 'oxy', x: 2150, y: 1520, links: ['v7', 'v8'] },
+  ],
+  fixes: [
+    { id: 'lights', part: 'a', room: 'power', x: 1230, y: 1350, name: '전기 스위치' },
+    { id: 'comms', part: 'a', room: 'comms', x: 2150, y: 140, name: '통신 안테나' },
+    { id: 'oxygen', part: 'a', room: 'oxy', x: 2280, y: 1420, name: '산소 키패드' },
+    { id: 'oxygen', part: 'b', room: 'dock', x: 420, y: 750, name: '산소 키패드' },
+    { id: 'reactor', part: 'a', room: 'tank', x: 2170, y: 940, name: '냉각기 손 스캐너' },
+    { id: 'reactor', part: 'b', room: 'tank', x: 2530, y: 760, name: '냉각기 손 스캐너' },
+  ],
+  consoles: [
+    { id: 'cams', room: 'comms', x: 2200, y: 230, name: '보안 카메라' },
+    { id: 'admin', room: 'mess', x: 1300, y: 150, name: '승무원 위치판' },
+    { id: 'vitals', room: 'med', x: 790, y: 1420, name: '생체 신호' },
+  ],
+  cameras: [
+    { name: '서쪽 통로', x: 800, y: 850 },
+    { name: '동쪽 통로', x: 1890, y: 815 },
+    { name: '남쪽 통로', x: 1000, y: 1425 },
+    { name: '북쪽 통로', x: 1830, y: 205 },
+  ],
+};
+
+/* 3. 얼음 행성 기지: 중앙 돔을 둥근 순환로가 감싸고, 사방으로 방이 뻗은 기지 */
+MAPS.ice = {
+  id: 'ice', name: '얼음 행성 기지', icon: '❄️', event: 'blizzard', bg: '#0a1222', dots: '220,235,255',
+  wall: '#a9c4dd', wallIn: '#4d6680', floor: '#2a3a52',
+  w: 2600, h: 2800, floorY: 2080,
+  rooms: [].concat(
+    ROOM('hall', '중앙 돔', '#2e4058', [C(1300, 1000, 300)]),
+    ROOM('comms', '안테나실', '#2c3350', [E(1300, 130, 220, 100)]),
+    ROOM('lab', '얼음 연구실', '#2a3e5a', [R(2050, 100, 420, 300, 70)]),
+    ROOM('engine', '엔진실', '#40342e', [C(2300, 1000, 220)]),
+    ROOM('power', '발전기실', '#44392a', [R(2050, 1600, 420, 300, 70)]),
+    ROOM('oxy', '산소실', '#2a4638', [E(1300, 1870, 220, 100)]),
+    ROOM('med', '의무실', '#2a4448', [R(130, 1600, 420, 300, 70)]),
+    ROOM('storage', '창고', '#3c3a33', [C(300, 1000, 220)]),
+    ROOM('garage', '설상차 차고', '#33384a', [R(130, 100, 420, 300, 70)]),
+    ROOM('tower', '관제탑', '#2a3a5e', [C(1300, 2450, 260)]),
+    ROOM('heat', '난방실', '#4a3326', [R(250, 2280, 440, 320, 70)]),
+    ROOM('snow', '눈 관측소', '#2c4256', [E(2150, 2440, 240, 180)]),
+  ),
+  corridors: [
+    RING(1300, 1000, 650, 100, 72),                                 // 둥근 순환로
+    PATH(95, [[1300, 700], [1300, 350]]),                            // 돔 ↔ 순환로 (4방향)
+    PATH(95, [[1300, 1300], [1300, 1650]]),
+    PATH(95, [[1000, 1000], [650, 1000]]),
+    PATH(95, [[1600, 1000], [1950, 1000]]),
+    PATH(95, [[1300, 350], [1300, 210]]),                            // 순환로 → 바깥 방
+    CURVE(95, [1760, 540], [1900, 380], [2080, 340]),
+    PATH(95, [[1950, 1000], [2100, 1000]]),
+    CURVE(95, [1760, 1460], [1900, 1620], [2080, 1660]),
+    PATH(95, [[1300, 1650], [1300, 1790]]),
+    CURVE(95, [840, 1460], [700, 1620], [520, 1660]),
+    PATH(95, [[650, 1000], [500, 1000]]),
+    CURVE(95, [840, 540], [700, 380], [520, 340]),
+    CURVE(95, [680, 2440], [860, 2490], [1050, 2450]),               // 2층: 난방실 → 관제탑
+    CURVE(95, [1550, 2450], [1750, 2390], [1920, 2440]),             // 2층: 관제탑 → 눈 관측소
+  ],
+  obstacles: [
+    box(170, 130, 180, 100), box(2260, 920, 140, 160), box(150, 880, 80, 80),
+    box(2230, 230, 80, 80), box(1260, 2410, 80, 80), box(400, 2350, 120, 120),
+  ],
+  stairs: [
+    { id: 'st1', x: 1300, y: 1230, to: 'st2' },
+    { id: 'st2', x: 1300, y: 2250, to: 'st1' },
+    { id: 'st3', x: 330, y: 260, to: 'st4' },
+    { id: 'st4', x: 330, y: 2540, to: 'st3' },
+  ],
+  stations: [
+    { id: 'g1', room: 'garage', name: '설상차 연료 넣기', type: 'hold', x: 480, y: 150 },
+    { id: 'g2', room: 'garage', name: '바퀴 체인 연결', type: 'wires', x: 480, y: 340 },
+    { id: 'c1', room: 'comms', name: '안테나 암호 입력', type: 'code', x: 1140, y: 130 },
+    { id: 'c2', room: 'comms', name: '위성 자료 내려받기', type: 'download', x: 1460, y: 130 },
+    { id: 'i1', room: 'lab', name: '얼음 샘플 기억', type: 'simon', x: 2140, y: 160 },
+    { id: 'i2', room: 'lab', name: '현미경 초점 맞추기', type: 'slider', x: 2400, y: 160 },
+    { id: 's1', room: 'storage', name: '화물 번호 정리', type: 'sequence', x: 400, y: 860 },
+    { id: 's2', room: 'storage', name: '눈덩이 부수기', type: 'meteor', x: 200, y: 1140 },
+    { id: 'h1', room: 'hall', name: '눈 치우기', type: 'hold', x: 1090, y: 1120 },
+    { id: 'h2', room: 'hall', name: '탐사 자료 올리기', type: 'download', x: 1510, y: 880 },
+    { id: 'e1', room: 'engine', name: '엔진 전선 연결', type: 'wires', x: 2430, y: 870 },
+    { id: 'e2', room: 'engine', name: '점화 순서 누르기', type: 'sequence', x: 2430, y: 1130 },
+    { id: 'm1', room: 'med', name: '체온 조절', type: 'slider', x: 200, y: 1850 },
+    { id: 'm2', room: 'med', name: '약품 순서 정리', type: 'sequence', x: 480, y: 1850 },
+    { id: 'o1', room: 'oxy', name: '산소 필터 청소', type: 'hold', x: 1150, y: 1870 },
+    { id: 'p1', room: 'power', name: '전력 분배', type: 'slider', x: 2120, y: 1850 },
+    { id: 'p2', room: 'power', name: '배터리 패턴', type: 'simon', x: 2400, y: 1850 },
+    { id: 'u1', room: 'tower', name: '레이더 순서 맞추기', type: 'sequence', x: 1100, y: 2450 },
+    { id: 'u2', room: 'heat', name: '보일러 온도 조절', type: 'slider', x: 620, y: 2330 },
+    { id: 'u3', room: 'snow', name: '눈 결정 기억하기', type: 'simon', x: 2290, y: 2350 },
+    { id: 'u4', room: 'snow', name: '기상 자료 내려받기', type: 'download', x: 2290, y: 2530 },
+  ],
+  button: { x: 1300, y: 1000 },
+  vents: [
+    { id: 'v1', room: 'garage', x: 200, y: 340, links: ['v2', 'v3'] },
+    { id: 'v2', room: 'storage', x: 400, y: 1140, links: ['v1', 'v3'] },
+    { id: 'v3', room: 'med', x: 450, y: 1650, links: ['v1', 'v2'] },
+    { id: 'v4', room: 'lab', x: 2400, y: 330, links: ['v5', 'v6'] },
+    { id: 'v5', room: 'engine', x: 2300, y: 1180, links: ['v4', 'v6'] },
+    { id: 'v6', room: 'power', x: 2400, y: 1650, links: ['v4', 'v5'] },
+    { id: 'v7', room: 'comms', x: 1390, y: 190, links: ['v8', 'v9'] },
+    { id: 'v8', room: 'hall', x: 1090, y: 880, links: ['v7', 'v9'] },
+    { id: 'v9', room: 'oxy', x: 1300, y: 1930, links: ['v7', 'v8'] },
+  ],
+  fixes: [
+    { id: 'lights', part: 'a', room: 'power', x: 2120, y: 1660, name: '전기 스위치' },
+    { id: 'comms', part: 'a', room: 'comms', x: 1300, y: 70, name: '통신 안테나' },
+    { id: 'oxygen', part: 'a', room: 'oxy', x: 1450, y: 1870, name: '산소 키패드' },
+    { id: 'oxygen', part: 'b', room: 'lab', x: 2270, y: 360, name: '산소 키패드' },
+    { id: 'reactor', part: 'a', room: 'engine', x: 2170, y: 870, name: '엔진 손 스캐너' },
+    { id: 'reactor', part: 'b', room: 'engine', x: 2170, y: 1130, name: '엔진 손 스캐너' },
+  ],
+  consoles: [
+    { id: 'cams', room: 'garage', x: 200, y: 260, name: '보안 카메라' },
+    { id: 'admin', room: 'hall', x: 1510, y: 1120, name: '승무원 위치판' },
+    { id: 'vitals', room: 'med', x: 200, y: 1660, name: '생체 신호' },
+  ],
+  cameras: [
+    { name: '북쪽 순환로', x: 1300, y: 350 },
+    { name: '남쪽 순환로', x: 1300, y: 1650 },
+    { name: '서쪽 순환로', x: 650, y: 1000 },
+    { name: '동쪽 순환로', x: 1950, y: 1000 },
+  ],
+};
+
+const MAP_IDS = ['ship', 'sea', 'ice'];
+
+// 복도가 방으로 들어가는 곳마다 잠글 수 있는 문을 만든다
+function computeDoors(m) {
+  const doors = [], T = 18;
+  const roomOf = (x, y) => m.rooms.find(s => shapeHas(s, x, y));
+  m.corridors.forEach(c => {
+    if (c.closed) return;
+    [false, true].forEach(rev => {
+      const pts = rev ? c.pts.slice().reverse() : c.pts;
+      const start = roomOf(pts[0][0], pts[0][1]);
+      if (!start) return;
+      const inRoom = (x, y) => m.rooms.some(s => s.id === start.id && shapeHas(s, x, y));
+      // 끝점에서 길을 따라가다 방을 벗어나는 곳 찾기
+      for (let i = 0; i < pts.length - 1; i++) {
+        const ax = pts[i][0], ay = pts[i][1], bx = pts[i + 1][0], by = pts[i + 1][1];
+        const L = Math.hypot(bx - ax, by - ay);
+        for (let d = 0; d <= L; d += 4) {
+          const x = ax + (bx - ax) * d / L, y = ay + (by - ay) * d / L;
+          if (!inRoom(x, y)) {
+            const half = c.w / 2 + 6;
+            if (Math.abs(bx - ax) > Math.abs(by - ay)) doors.push({ room: start.id, x: x - T / 2, y: y - half, w: T, h: half * 2 });
+            else doors.push({ room: start.id, x: x - half, y: y - T / 2, w: half * 2, h: T });
+            return;
+          }
+        }
+      }
+    });
+  });
+  return doors;
+}
+
+// 맵 크기 배율: 이 숫자를 키우면 모든 맵이 그만큼 넓어진다
+const MAP_SCALE = 1.4;
+function scaleMap(m, k) {
+  const S = v => Math.round(v * k);
+  m.w = S(m.w); m.h = S(m.h);
+  if (m.floorY) m.floorY = S(m.floorY);
+  m.rooms.forEach(s => { ['x', 'y', 'w', 'h', 'r', 'cx', 'cy', 'rx', 'ry'].forEach(f => { if (s[f] != null) s[f] = S(s[f]); }); });
+  m.corridors.forEach(c => { c.w = S(c.w); c.pts = c.pts.map(p => [S(p[0]), S(p[1])]); });
+  m.obstacles.forEach(r => { r.x = S(r.x); r.y = S(r.y); r.w = S(r.w); r.h = S(r.h); });
+  [m.button].concat(m.stations, m.vents, m.fixes, m.consoles, m.cameras, m.stairs).forEach(p => { p.x = S(p.x); p.y = S(p.y); });
+}
+MAP_IDS.forEach(id => {
+  const m = MAPS[id];
+  m.obstacles = m.obstacles || [];
+  m.stairs = m.stairs || [];
+  // 긴급 버튼이 놓인 탁자도 지나갈 수 없는 가구
+  m.obstacles.push(box(m.button.x - 50, m.button.y - 50, 100, 100));
+  scaleMap(m, MAP_SCALE);
+  buildGrid(m);
+  m.doors = computeDoors(m);
+  // 방 이름표 자리: 방마다 가장 큰 모양
+  const best = {};
+  m.rooms.forEach(s => {
+    const b = shapeBox(s);
+    if (!best[s.id] || b.w * b.h > best[s.id].w * best[s.id].h) best[s.id] = Object.assign({ id: s.id, name: s.name }, b);
+  });
+  m.labels = Object.values(best);
+});
+
+// 지금 쓰는 맵. 게임이 시작되면 setMap 으로 바뀐다
+let MAP = MAPS.ship;
+let MAP_ID = 'ship';
+function setMap(id) {
+  MAP_ID = MAPS[id] ? id : 'ship';
+  MAP = MAPS[MAP_ID];
+  return MAP;
+}
+function mapName(id) { return id === 'random' ? '🎲 무작위' : (MAPS[id] ? MAPS[id].icon + ' ' + MAPS[id].name : ''); }
+
+;
+
+/* ===== js/roles/core.js ===== */
+/* 직업(역할) 시스템 공통 부분
+ *
+ * 새 직업 추가 방법:
+ *   1) js/roles/ 에 새 파일을 만들고 registerRole({...}) 을 부른다 (아래 항목 참고)
+ *   2) index.html, host.html 에 <script src="js/roles/새파일.js"> 한 줄을 추가한다 (core.js 뒤, engine.js 앞)
+ *
+ * registerRole 항목
+ *   id, name, icon, team('crew'|'impostor'|'neutral'), desc(설명)
+ *   type      : 'active'(버튼으로 사용) | 'passive'(저절로 발동)
+ *   target    : 'player'(가까운 사람) | 'body'(가까운 시체) | 'meeting'(회의 중 1명 고르기) | 'none'
+ *   cooldown  : 다시 쓰기까지 걸리는 초, firstCooldown: 게임 시작·회의 뒤 첫 대기 초 (없으면 cooldown)
+ *   uses      : 게임당 사용 횟수 (null 이면 제한 없음)
+ *   harmful   : 중립 중 '해로운' 직업이면 true (보안요원이 잡으면 성공)
+ *   btn, label: 능력 버튼의 아이콘과 글자
+ *   use(api, me, action)        : 방장 엔진에서 능력을 처리. 성공하면 true
+ *   onDeath(api, me, killer, opts) : 내가 탈락했을 때 (패시브). opts.bomb 이면 폭탄으로 탈락
+ *   onEject(api, me)            : 내가 투표로 추방됐을 때. true 를 돌려주면 게임이 끝난 것
+ */
+'use strict';
+
+const ROLE_DEFS = {};
+const TEAM_LABEL = { crew: '🧑‍🚀 크루원', impostor: '🔪 배신자', neutral: '🎭 중립' };
+const ROLE_ORDER = [];
+
+function registerRole(def) {
+  ROLE_DEFS[def.id] = Object.assign({
+    type: 'active', target: 'none', cooldown: 0, firstCooldown: null, uses: null,
+    harmful: false, btn: '✨', label: '능력',
+  }, def);
+  ROLE_ORDER.push(def.id);
+}
+function roleDef(id) { return ROLE_DEFS[id] || null; }
+function rolesOfTeam(team) { return ROLE_ORDER.map(id => ROLE_DEFS[id]).filter(r => r.team === team); }
+// 수집가 목표: 전체 인원의 40%, 소수점은 올림
+function collectorGoal(n) { return Math.ceil(n * 0.4); }
+
+// 대기실의 직업 설정 화면 (방장·선생님 공용). settings.jobs 에 꺼진 직업이 { id: false } 로 들어간다
+function renderJobSettings(box, settings, onChange) {
+  const off = settings.jobs || {};
+  const sig = JSON.stringify(off) + '|' + settings.neutrals;
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.innerHTML = '';
+  const det = document.createElement('details');
+  det.className = 'jobs-box';
+  if (box.dataset.open) det.open = true;
+  det.addEventListener('toggle', () => { box.dataset.open = det.open ? '1' : ''; });
+  const onCount = ROLE_ORDER.filter(id => off[id] !== false).length;
+  const sum = document.createElement('summary');
+  sum.textContent = '🎭 직업 설정 (켜진 직업 ' + onCount + '개 / 중립 ' + settings.neutrals + '명)';
+  det.appendChild(sum);
+  const nl = document.createElement('label');
+  nl.className = 'setrow';
+  nl.innerHTML = '중립 인원 (6명 이상일 때) <select><option value="0">0명</option><option value="1">1명</option><option value="2">2명</option></select>';
+  const sel = nl.querySelector('select');
+  sel.value = String(settings.neutrals);
+  sel.onchange = () => onChange({ neutrals: Number(sel.value) });
+  det.appendChild(nl);
+  ['crew', 'impostor', 'neutral'].forEach(team => {
+    const h = document.createElement('div');
+    h.className = 'jobs-team';
+    h.textContent = TEAM_LABEL[team];
+    det.appendChild(h);
+    const g = document.createElement('div');
+    g.className = 'jobs-grid';
+    rolesOfTeam(team).forEach(r => {
+      const l = document.createElement('label');
+      l.title = r.desc;
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = off[r.id] !== false;
+      cb.onchange = () => {
+        const next = Object.assign({}, off);
+        if (cb.checked) delete next[r.id]; else next[r.id] = false;
+        onChange({ jobs: next });
+      };
+      l.appendChild(cb);
+      l.appendChild(document.createTextNode(r.icon + ' ' + r.name));
+      g.appendChild(l);
+    });
+    det.appendChild(g);
+  });
+  const hint = document.createElement('p');
+  hint.className = 'hint';
+  hint.textContent = '모든 학생이 직업을 하나씩 받아요. 켜진 직업이 사람보다 적으면 같은 직업이 겹칠 수 있어요.';
+  det.appendChild(hint);
+  box.appendChild(det);
+}
+
+;
+
+/* ===== js/roles/sheriff.js ===== */
+/* 크루원: 보안요원
+ * - 체포하면 상대는 무조건 탈락한다 (수호대원 보호막도 소용없음).
+ * - 상대가 배신자나 해로운 중립이 아니었다면 보안요원도 함께 탈락한다.
+ */
+registerRole({
+  id: 'sheriff', name: '보안요원', icon: '🔫', team: 'crew',
+  desc: '가까이 있는 사람을 체포해서 무조건 탈락시켜요. 배신자를 잡으면 성공! 하지만 크루원이나 무해한 중립을 잡으면 나도 함께 탈락해요.',
+  target: 'player', cooldown: 25, firstCooldown: 15,
+  btn: '🔫', label: '체포',
+  use(api, me, a) {
+    const t = a.target;
+    if (!api.canReach(me, t)) return false;
+    const def = roleDef(api.jobOf(t));
+    const guilty = api.teamOf(t) === 'impostor' || (def && def.harmful);
+    const who = api.teamOf(t) === 'impostor' ? '배신자' : api.teamOf(t) === 'neutral' ? '중립' : '크루원';
+    api.kill(t, me, { force: true });
+    if (guilty) {
+      api.note(me, '🎯 체포 성공! ' + api.name(t) + '님은 ' + (api.teamOf(t) === 'impostor' ? '배신자' : '해로운 중립') + '였어요.');
+    } else {
+      api.note(me, '😢 ' + api.name(t) + '님은 ' + who + '이었어요. 보안요원도 함께 탈락했어요.');
+      api.kill(me, null, { self: true });
+    }
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/detective.js ===== */
+/* 크루원: 탐정 */
+registerRole({
+  id: 'detective', name: '탐정', icon: '🔍', team: 'crew',
+  desc: '회의 중에 1명을 조사해서 "지난 회의 이후 누군가를 탈락시켰는지"만 알 수 있어요. 게임당 1번! 결과는 나에게만 보여요.',
+  target: 'meeting', uses: 1,
+  btn: '🔍', label: '조사',
+  use(api, me, a) {
+    const t = a.target;
+    if (!api.isAlive(t) || t === me) return false;
+    const did = api.mem.lastKillers.includes(t);
+    api.note(me, '🔍 조사 결과: ' + api.name(t) + '님은 지난 회의 이후 ' + (did ? '누군가를 탈락시켰어요! 🚨' : '아무도 탈락시키지 않았어요.'));
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/bell.js ===== */
+/* 크루원: 신문고 (패시브) */
+registerRole({
+  id: 'bell', name: '신문고', icon: '🥁', team: 'crew', type: 'passive',
+  desc: '내가 탈락하면, 나를 탈락시킨 사람이 자동으로 신고한 것처럼 바로 회의가 열려요. 범인이 회의를 연 사람으로 표시돼요! (저절로 발동, 폭탄으로 탈락하면 발동하지 않아요)',
+  onDeath(api, me, killer, opts) {
+    if (opts && opts.bomb) return;   // 폭탄에 터지면 신고되지 않는다
+    if (killer && killer !== me) api.autoReport(killer, me);
+  },
+});
+
+;
+
+/* ===== js/roles/bomber.js ===== */
+/* 배신자: 폭탄광
+ * - 가까운 1명에게 폭탄을 붙인다. 20초 뒤 그때 폭탄을 들고 있는 사람이 탈락한다.
+ * - 폭탄을 든 사람은 가까운 사람에게 넘길 수 있다(넘기기 쿨다운 3초, 폭탄광에게는 못 넘김).
+ * - 회의가 시작되면 폭탄은 사라지고, 폭탄광의 쿨다운은 처음부터 다시 시작한다.
+ * - 폭탄은 한 번에 하나만. 폭탄으로 탈락해도 시체가 남는다.
+ * - 폭탄광은 일반 탈락시키기를 쓸 수 없고 폭탄으로만 탈락시킨다 (noKill).
+ * 폭탄의 상태는 엔진(api.mem.bomb)에 있고, 넘기기·폭발은 engine.js 가 처리한다.
+ */
+const BOMB_SEC = 20;
+const BOMB_PASS_SEC = 3;
+registerRole({
+  id: 'bomber', name: '폭탄광', icon: '💣', team: 'impostor', noKill: true,
+  desc: '가까운 사람에게 20초짜리 폭탄을 붙여요. 폭탄은 사람들끼리 넘길 수 있고, 터질 때 들고 있는 사람이 탈락해요. 폭탄광은 폭탄으로만 탈락시킬 수 있어요!',
+  target: 'player', cooldown: 30, firstCooldown: 15,
+  btn: '💣', label: '폭탄',
+  use(api, me, a) {
+    const t = a.target;
+    if (api.mem.bomb) { api.note(me, '💣 폭탄은 한 번에 하나만 쓸 수 있어요.'); return false; }
+    if (t === me || !api.canReach(me, t)) return false;
+    const at = api.now() + BOMB_SEC * 1000;
+    api.mem.bomb = { holder: t, owner: me, at, passReady: api.now() + BOMB_PASS_SEC * 1000 };
+    api.secret(t, { bomb: { until: at, passReady: api.mem.bomb.passReady } });
+    api.saveMem();
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/morph.js ===== */
+/* 배신자: 변신술사 */
+const MORPH_SEC = 20;
+registerRole({
+  id: 'morph', name: '변신술사', icon: '🎭', team: 'impostor',
+  desc: '가까이 있는 친구의 모습(색깔·이름·모자)으로 20초 동안 변신해요. 보안 카메라도 속일 수 있지만 회의 화면에서는 진짜 모습이 보여요.',
+  target: 'player', cooldown: 30, firstCooldown: 10,
+  btn: '🎭', label: '변신',
+  use(api, me, a) {
+    const t = a.target;
+    if (t === me || !api.canReach(me, t, 2.5)) return false;
+    api.HS.disguise = api.HS.disguise || {};
+    api.HS.disguise[me] = { as: t, until: api.now() + MORPH_SEC * 1000 };
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/alien.js ===== */
+/* 중립: 관종 외계인 (패시브) */
+registerRole({
+  id: 'alien', name: '관종 외계인', icon: '👽', team: 'neutral', type: 'passive',
+  desc: '회의에서 투표로 우주에 추방되면 나 혼자 승리해요! 적당히 수상하게 행동해서 표를 모아 보세요. (저절로 발동)',
+  onEject(api, me) {
+    api.endGame('neutral', '👽 관종 외계인 ' + api.name(me) + '님이 추방되어 혼자 승리했어요!', me);
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/collector.js ===== */
+/* 중립: 수집가
+ * 시체를 모아요. 전체 인원의 40%(소수점 올림)만큼 모으면 혼자 승리. 모은 시체는 사라져서 신고할 수 없다.
+ */
+registerRole({
+  id: 'collector', name: '수집가', icon: '🧺', team: 'neutral',
+  desc: '탈락한 친구의 몸을 모아요. 전체 인원의 40%(소수점 올림)만큼 모으면 혼자 승리! 모은 몸은 사라져서 아무도 신고할 수 없어요.',
+  target: 'body', cooldown: 8, firstCooldown: 0,
+  btn: '🧺', label: '수집',
+  use(api, me, a) {
+    const t = a.body;
+    const body = api.HS.bodies && api.HS.bodies[t];
+    const p = api.pos(me);
+    if (!body || !p || dist(p, body) > GAME.REPORT_RANGE * 1.8) return false;
+    delete api.HS.bodies[t];
+    api.mem.collected[me] = (api.mem.collected[me] || 0) + 1;
+    const n = api.mem.collected[me], goal = collectorGoal(api.totalPlayers());
+    api.secret(me, { collected: n });
+    api.saveMem();
+    api.note(me, '🧺 ' + n + ' / ' + goal + '개 모았어요!');
+    if (n >= goal) api.endGame('neutral', '🧺 수집가 ' + api.name(me) + '님이 ' + goal + '개를 모두 모아 혼자 승리했어요!', me);
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/medic.js ===== */
+/* 크루원: 의무관 — 어디서나 생체 신호 보기 (화면에서만 처리) */
+registerRole({
+  id: 'medic', name: '의무관', icon: '🩺', team: 'crew',
+  desc: '어디에 있든 [생체 신호] 버튼으로 누가 탈락했는지 바로 볼 수 있어요.',
+  target: 'none', client: 'vitals',
+  btn: '💓', label: '생체 신호',
+});
+
+;
+
+/* ===== js/roles/engineer.js ===== */
+/* 크루원: 기술자 — 환풍구 사용 (패시브) */
+registerRole({
+  id: 'engineer', name: '기술자', icon: '🔧', team: 'crew', type: 'passive',
+  vents: true,
+  desc: '크루원이지만 환풍구를 타고 이동할 수 있어요. 환풍구 근처에서 [환풍구] 버튼을 누르세요. (배신자로 오해받지 않게 조심!)',
+});
+
+;
+
+/* ===== js/roles/guardian.js ===== */
+/* 크루원: 수호대원 — 1명에게 보호막. 다음 회의 전까지 한 번 공격을 막아 준다 */
+registerRole({
+  id: 'guardian', name: '수호대원', icon: '🛡', team: 'crew',
+  desc: '가까운 친구 1명에게 보호막을 씌워요. 다음 회의 전까지 그 친구를 노린 공격(탈락시키기·체포·폭탄)을 한 번 막아 줘요. 나 자신에게는 쓸 수 없어요.',
+  target: 'player', cooldown: 30, firstCooldown: 15,
+  btn: '🛡', label: '보호',
+  use(api, me, a) {
+    const t = a.target;
+    if (t === me || !api.canReach(me, t, 2)) return false;
+    api.mem.shields[t] = me;
+    api.saveMem();
+    api.note(me, '🛡 ' + api.name(t) + '님에게 보호막을 씌웠어요. (다음 회의 전까지)');
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/tracker.js ===== */
+/* 크루원: 추적자 — 1명을 20초 동안 추적 (화면에 방향 화살표) */
+const TRACK_SEC = 20;
+registerRole({
+  id: 'tracker', name: '추적자', icon: '📍', team: 'crew',
+  desc: '가까운 사람 1명에게 추적기를 붙여요. 20초 동안 그 사람이 어디 있는지 화면 가장자리 화살표와 지도로 볼 수 있어요.',
+  target: 'player', cooldown: 40, firstCooldown: 15,
+  btn: '📍', label: '추적',
+  use(api, me, a) {
+    const t = a.target;
+    if (!api.canReach(me, t, 2)) return false;
+    api.secret(me, { track: { id: t, until: api.now() + TRACK_SEC * 1000 } });
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/captain.js ===== */
+/* 크루원: 함장 — 투표가 2표로 계산 (패시브) */
+registerRole({
+  id: 'captain', name: '함장', icon: '🎖', team: 'crew', type: 'passive',
+  voteWeight: 2,
+  desc: '회의에서 내 투표가 2표로 계산돼요. 신중하게 투표하세요! (저절로 발동)',
+});
+
+;
+
+/* ===== js/roles/coroner.js ===== */
+/* 크루원: 검시관 — 시체를 조사해 단서 얻기 */
+// 범인 색깔 계열 힌트에 쓰는 묶음
+const COLOR_GROUPS = {
+  warm: { name: '따뜻한 색(빨강·주황·노랑·분홍·갈색)', ids: ['red', 'orange', 'yellow', 'pink', 'brown'] },
+  cool: { name: '차가운 색(파랑·초록·하늘·보라·남색·청록·연두)', ids: ['blue', 'green', 'cyan', 'purple', 'navy', 'teal', 'lime'] },
+  plain: { name: '무채색(흰색·회색)', ids: ['white', 'gray'] },
+};
+registerRole({
+  id: 'coroner', name: '검시관', icon: '🩻', team: 'crew',
+  desc: '탈락한 친구의 몸을 조사하면 "탈락한 지 몇 초 됐는지"와 "범인 옷 색깔이 어떤 계열인지" 단서를 알려 줘요. 결과는 나에게만 보여요.',
+  target: 'body', cooldown: 15, firstCooldown: 0,
+  btn: '🩻', label: '검시',
+  use(api, me, a) {
+    const t = a.body;
+    const body = api.HS.bodies && api.HS.bodies[t];
+    const p = api.pos(me);
+    if (!body || !p || dist(p, body) > GAME.REPORT_RANGE * 1.8) return false;
+    const d = api.mem.deaths[t];
+    if (!d || !d.killer) { api.note(me, '🩻 ' + api.name(t) + '님: 범인의 흔적이 없어요. (스스로 탈락)'); return true; }
+    const sec = Math.round((api.now() - d.t) / 1000);
+    const color = api.colorOf(d.killer);
+    const g = Object.values(COLOR_GROUPS).find(g => g.ids.includes(color));
+    api.note(me, '🩻 ' + api.name(t) + '님: 탈락한 지 ' + sec + '초 · 범인 옷은 ' + (g ? g.name : '알 수 없는 색') + ' 계열이에요.');
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/signaler.js ===== */
+/* 크루원: 통신병 — 회의 중 무작위 1명의 진영 힌트 (게임당 2번) */
+registerRole({
+  id: 'signaler', name: '통신병', icon: '📡', team: 'crew',
+  desc: '회의 중에 버튼을 누르면 무작위로 고른 1명이 "믿을 만한지(크루원)" 또는 "수상한지(배신자 또는 중립)" 알려 줘요. 게임당 2번! 결과는 나에게만 보여요.',
+  target: 'meeting', pick: false, uses: 2,
+  btn: '📡', label: '도청',
+  use(api, me) {
+    const cand = Object.keys(api.HS.alive).filter(id => api.isAlive(id) && id !== me);
+    if (!cand.length) return false;
+    const t = cand[Math.floor(Math.random() * cand.length)];
+    const ok = api.teamOf(t) === 'crew';
+    api.note(me, '📡 도청 결과: ' + api.name(t) + '님은 ' + (ok ? '믿을 만해요 (크루원) ✅' : '수상해요 (배신자 또는 중립) ⚠️'));
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/mechanic.js ===== */
+/* 크루원: 수리공 — 방해 공작을 미니게임 없이 바로 고침 (패시브) */
+registerRole({
+  id: 'mechanic', name: '수리공', icon: '🛠', team: 'crew', type: 'passive',
+  quickFix: true,
+  desc: '정전·통신 장애·산소 고장을 미니게임 없이 버튼 한 번으로 바로 고쳐요. (엔진 과열은 다른 친구와 함께 눌러야 해요)',
+});
+
+;
+
+/* ===== js/roles/invisible.js ===== */
+/* 배신자: 투명 요원 — 10초 동안 아무에게도(카메라에도) 보이지 않음 */
+const INVIS_SEC = 10;
+registerRole({
+  id: 'invisible', name: '투명 요원', icon: '👻', team: 'impostor',
+  desc: '10초 동안 투명해져서 아무에게도 보이지 않아요. 보안 카메라에도 안 찍혀요! 회의가 열리면 풀려요.',
+  target: 'none', cooldown: 35, firstCooldown: 15,
+  btn: '🫥', label: '투명',
+  use(api, me) {
+    api.HS.invis = api.HS.invis || {};
+    api.HS.invis[me] = api.now() + INVIS_SEC * 1000;
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/silencer.js ===== */
+/* 배신자: 침묵술사 — 회의 중 1명을 골라 이번 회의에서 투표하지 못하게 함 (회의마다 1번) */
+registerRole({
+  id: 'silencer', name: '침묵술사', icon: '🤐', team: 'impostor',
+  desc: '회의 중에 1명을 골라 이번 회의에서 투표하지 못하게 해요. 회의마다 1번! 그 친구 카드에 🤐 표시가 생겨요.',
+  target: 'meeting',
+  btn: '🤐', label: '침묵',
+  use(api, me, a) {
+    const t = a.target, m = api.HS.meeting;
+    if (!m || !api.isAlive(t) || t === me) return false;
+    if (api.mem.silUsed[me] === m.id) { api.note(me, '🤐 이번 회의에서는 이미 썼어요.'); return false; }
+    if (api.HS.votes && api.HS.votes[t]) { api.note(me, '🤐 ' + api.name(t) + '님은 이미 투표했어요.'); return false; }
+    api.mem.silUsed[me] = m.id;
+    api.saveMem();
+    api.HS.silenced = api.HS.silenced || {};
+    api.HS.silenced[t] = true;
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/cleaner.js ===== */
+/* 배신자: 청소부 — 탈락한 몸을 치워서 신고하지 못하게 함 */
+registerRole({
+  id: 'cleaner', name: '청소부', icon: '🧹', team: 'impostor',
+  desc: '탈락한 친구의 몸을 깨끗이 치워서 아무도 신고하지 못하게 해요.',
+  target: 'body', cooldown: 25, firstCooldown: 10,
+  btn: '🧹', label: '청소',
+  use(api, me, a) {
+    const t = a.body;
+    const body = api.HS.bodies && api.HS.bodies[t];
+    const p = api.pos(me);
+    if (!body || !p || dist(p, body) > GAME.REPORT_RANGE * 1.8) return false;
+    delete api.HS.bodies[t];
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/hacker.js ===== */
+/* 배신자: 해커 — 어디서나 보안 카메라 보기 + 살아 있는 동안 방해 공작 대기시간 절반 */
+registerRole({
+  id: 'hacker', name: '해커', icon: '💻', team: 'impostor',
+  sabHalf: true,
+  desc: '어디서나 [카메라] 버튼으로 보안 카메라를 볼 수 있어요. 내가 살아 있는 동안 배신자 팀의 방해 공작 대기시간이 절반으로 줄어요.',
+  target: 'none', client: 'cams',
+  btn: '📹', label: '카메라',
+});
+
+;
+
+/* ===== js/engine.js ===== */
+/* 게임 판정 엔진: 방장(선생님 화면 또는 방을 만든 학생 태블릿)에서 하나만 돌아갑니다
+ *
+ * 데이터 위치
+ *   rooms/방/state        : 모두가 보는 공개 상태 (살아 있는지, 시체, 회의, 방해 공작 …)
+ *   rooms/방/secret/학생  : 그 학생에게만 보내는 비밀 정보 (진영, 직업, 미션, 쿨다운, 폭탄, 조사 결과 …)
+ *   rooms/방/engine       : 엔진만 쓰는 기억 (폭탄, 최근에 탈락시킨 사람, 수집 개수) — 방장이 바뀌어도 이어받기 위해 저장
+ */
+'use strict';
+
+// 빈 방 번호를 찾아 방을 만든다. owner: 방장 id, ownerType: 'teacher' | 'student'
+async function createRoom(owner, ownerType) {
+  let code = null;
+  for (let i = 0; i < 30; i++) {
+    const c = String(1000 + Math.floor(Math.random() * 9000));
+    if (!(await Net.get('rooms/' + c + '/meta'))) { code = c; break; }
+  }
+  if (!code) throw new Error('방 번호를 만들지 못했어요');
+  await Net.set('rooms/' + code, {
+    meta: { createdAt: Net.now(), owner, ownerType },
+    settings: DEFAULT_SETTINGS,
+    state: { phase: 'lobby', round: 0 },
+  });
+  return code;
+}
+
+async function createEngine(base, myId, onChange) {
+  const [hs0, set0] = await Promise.all([Net.get(base + '/state'), Net.get(base + '/settings')]);
+  let HS = hs0 || { phase: 'lobby', round: 0 };
+  let SET = Object.assign({}, DEFAULT_SETTINGS, set0 || {});
+  let P = {}, POS = {};
+  let TEAM = {}, JOB = {}, TASKS = {}, ABS = {}, KCD = {};
+  let mem = { bomb: null, killedSince: [], lastKillers: [], collected: {}, shields: {}, deaths: {}, silUsed: {} };
+  let alive = true;
+  const unsubs = [];
+  if (HS.map) setMap(HS.map);
+  if (HS.phase !== 'lobby') {
+    const sec = (await Net.get(base + '/secret')) || {};
+    for (const id in sec) {
+      TEAM[id] = sec[id].role; JOB[id] = sec[id].job; TASKS[id] = sec[id].tasks || [];
+      ABS[id] = sec[id].ab || null; KCD[id] = sec[id].kcd || 0;
+    }
+    mem = Object.assign(mem, (await Net.get(base + '/engine')) || {});
+    mem.killedSince = mem.killedSince || []; mem.lastKillers = mem.lastKillers || []; mem.collected = mem.collected || {};
+    mem.shields = mem.shields || {}; mem.deaths = mem.deaths || {}; mem.silUsed = mem.silUsed || {};
+  }
+
+  const changed = () => { if (alive && onChange) onChange(); };
+  const save = () => { if (alive) Net.set(base + '/state', HS); };
+  const saveMem = () => { if (alive) Net.set(base + '/engine', mem); };
+  const now = () => Net.now();
+  const isAlive = id => !!(HS.alive && HS.alive[id]);
+  const secret = (id, patch) => { if (alive) Net.update(base + '/secret/' + id, patch); };
+  const note = (id, text) => secret(id, { note: { t: now(), text } });
+  const name = id => (P[id] && P[id].name) || '??';
+  const canReach = (a, b, mult) => {
+    if (!isAlive(a) || !isAlive(b) || a === b) return false;
+    const pa = POS[a], pb = POS[b];
+    if (!pa || !pb || pa.v || pb.v) return false;
+    return dist(pa, pb) <= GAME.KILL_RANGE * (mult || 1.8);
+  };
+
+  // 직업 코드가 쓰는 도구 모음
+  const api = {
+    get HS() { return HS; }, get mem() { return mem; },
+    now, isAlive, name, note, secret, saveMem, save, canReach,
+    teamOf: id => TEAM[id], jobOf: id => JOB[id], pos: id => POS[id], colorOf: id => (P[id] || {}).color,
+    totalPlayers: () => Object.keys(HS.alive || {}).length,
+    kill: (victim, killer, opts) => killPlayer(victim, killer, opts),
+    autoReport: (killer, victim) => { if (HS.phase === 'playing') startMeeting('report', killer, victim); },
+    endGame: (winner, reason, winnerId) => endGame(winner, reason, winnerId),
+  };
+
+  /* ---------- 참가자 + 색깔 배정 ---------- */
+  const colorPending = {};
+  unsubs.push(Net.on(base + '/players', v => {
+    P = v || {};
+    const used = new Set(Object.values(P).map(p => p.color).filter(Boolean));
+    Object.values(colorPending).forEach(c => used.add(c));
+    orderedIds(P).forEach(id => {
+      if (P[id].color) { delete colorPending[id]; return; }
+      if (colorPending[id]) return;
+      const c = COLORS.find(c => !used.has(c.id));
+      if (!c) return;
+      used.add(c.id); colorPending[id] = c.id;
+      Net.update(base + '/players/' + id, { color: c.id });
+    });
+    // 게임 도중에 나간 사람은 탈락으로 처리
+    if (HS.phase !== 'lobby' && HS.phase !== 'ended' && HS.alive) {
+      for (const id in HS.alive) if (HS.alive[id] && !P[id]) goneMidGame(id);
+    }
+    changed();
+  }));
+  unsubs.push(Net.onChildren(base + '/pos', {
+    added: (id, p) => { POS[id] = p; }, changed: (id, p) => { POS[id] = p; }, removed: id => { delete POS[id]; },
+  }));
+  unsubs.push(Net.on(base + '/settings', v => { SET = Object.assign({}, DEFAULT_SETTINGS, v || {}); changed(); }));
+  // 다른 사람이 방장이 되면 이 엔진은 멈춘다
+  unsubs.push(Net.on(base + '/meta/owner', v => { if (v && v !== myId) destroy(); }));
+
+  /* ---------- 학생 행동 처리 ---------- */
+  unsubs.push(Net.onChildAdded(base + '/actions', (key, a) => {
+    if (!alive) return;
+    Net.remove(base + '/actions/' + key);
+    if (!a || !a.pid) return;
+    if (a.t && now() - a.t > 10000) return;
+    try { handle(a); } catch (e) { console.error(e); }
+    changed();
+  }));
+
+  // 탈락 처리 (일반 탈락, 보안요원, 폭탄 모두 여기로)
+  function killPlayer(victim, killer, opts) {
+    opts = opts || {};
+    if (!isAlive(victim) || HS.phase !== 'playing') return false;
+    // 수호대원의 보호막: 다른 사람의 공격을 한 번 막는다
+    if (killer && !opts.self && !opts.force && mem.shields[victim]) {   // 보안요원 체포(force)는 보호막도 뚫는다
+      const g = mem.shields[victim];
+      delete mem.shields[victim];
+      saveMem();
+      note(g, '🛡 보호막이 ' + name(victim) + '님을 노린 공격을 막아 냈어요!');
+      return false;
+    }
+    HS.alive[victim] = false;
+    mem.deaths[victim] = { t: now(), killer: opts.self ? null : (killer || null) };
+    const p = POS[victim] || (killer && POS[killer]) || MAP.button;
+    HS.bodies = HS.bodies || {};
+    HS.bodies[victim] = { x: p.x, y: p.y };
+    if (opts.bomb) HS.bodies[victim].bomb = 1;   // 폭탄으로 터진 몸: 신고할 수 없다
+    if (killer && !opts.self) {
+      // 변신 중이면 피해자에게는 변신한 모습이 범인으로 보인다
+      const d = HS.disguise && HS.disguise[killer];
+      const shown = (d && d.until > now()) ? d.as : killer;
+      secret(victim, { killedBy: shown });
+      if (!mem.killedSince.includes(killer)) mem.killedSince.push(killer);
+    }
+    if (mem.bomb && mem.bomb.holder === victim) clearBomb(); // 폭탄을 든 사람이 다른 이유로 탈락하면 폭탄은 사라진다
+    if (HS.disguise) delete HS.disguise[victim];
+    saveMem();
+    if (checkWin()) return true;
+    const def = roleDef(JOB[victim]);
+    if (def && def.onDeath) def.onDeath(api, victim, killer, opts);
+    if (HS.phase === 'playing') save();
+    return true;
+  }
+
+  /* ---------- 맵 이벤트 ---------- */
+  const gap = () => (EVENT_GAP_SEC[0] + Math.random() * (EVENT_GAP_SEC[1] - EVENT_GAP_SEC[0])) * 1000;
+  function startEvent() {
+    const t = now(), kind = MAP.event;
+    if (kind === 'meteor') {
+      // 1층의 방 중에서 (긴급 버튼이 있는 방 빼고) 하나
+      const hall = roomAt(MAP.button.x, MAP.button.y);
+      const rooms = MAP.labels.filter(r => floorAt(r.y + r.h / 2) === 1 && (!hall || r.id !== hall.id));
+      if (!rooms.length) return;
+      const r = rooms[Math.floor(Math.random() * rooms.length)];
+      const e = MAP_EVENTS.meteor;
+      HS.event = { kind, room: r.id, at: t, hitAt: t + e.warnSec * 1000, until: t + (e.warnSec + e.lockSec) * 1000 };
+    } else if (kind === 'current') {
+      // 1층의 길쭉한 통로 하나
+      const cand = [];
+      MAP.corridors.forEach((c, i) => {
+        if (c.closed) return;
+        let L = 0; for (let k = 0; k < c.pts.length - 1; k++) L += Math.hypot(c.pts[k + 1][0] - c.pts[k][0], c.pts[k + 1][1] - c.pts[k][1]);
+        if (L > 450 && floorAt(c.pts[0][1]) === 1) cand.push(i);
+      });
+      if (!cand.length) return;
+      HS.event = { kind, idx: cand[Math.floor(Math.random() * cand.length)], dir: Math.random() < 0.5 ? 1 : -1, at: t, until: t + MAP_EVENTS.current.sec * 1000 };
+    } else if (kind === 'blizzard') {
+      HS.event = { kind, at: t, until: t + MAP_EVENTS.blizzard.sec * 1000 };
+    } else return;
+    save();
+  }
+  function tickEvent(t) {
+    if (SET.events === false || !MAP.event) { if (HS.event) { HS.event = null; save(); } return; }
+    const ev = HS.event;
+    if (!ev) {
+      if (!mem.nextEvent) { mem.nextEvent = t + gap(); saveMem(); }
+      else if (t >= mem.nextEvent) { mem.nextEvent = 0; saveMem(); startEvent(); }
+      return;
+    }
+    if (ev.kind === 'meteor' && !ev.hit && t >= ev.hitAt) {
+      // 운석 충돌: 그 방의 문을 잠근다
+      ev.hit = true;
+      HS.doors = HS.doors || {};
+      HS.doors[ev.room] = Math.max(HS.doors[ev.room] || 0, ev.until);
+      save();
+    }
+    if (t >= ev.until) { HS.event = null; mem.nextEvent = t + gap(); saveMem(); save(); }
+  }
+
+  function clearBomb() {
+    if (!mem.bomb) return;
+    secret(mem.bomb.holder, { bomb: null });
+    mem.bomb = null;
+    saveMem();
+  }
+
+  function setAbility(id, ab) {
+    ABS[id] = ab;
+    secret(id, { ab });
+  }
+  function resetCooldowns(first) {
+    const t = now();
+    Object.keys(TEAM).forEach(id => {
+      if (TEAM[id] === 'impostor') { KCD[id] = t + (first ? 12000 : SET.killCooldown * 1000); secret(id, { kcd: KCD[id] }); }
+      const def = roleDef(JOB[id]);
+      if (def && def.type === 'active' && ABS[id]) {
+        // 회의가 끝나면 쿨다운을 처음부터(전체 시간) 다시 시작
+        const wait = (first && def.firstCooldown != null) ? def.firstCooldown : def.cooldown;
+        setAbility(id, { ready: t + wait * 1000, left: ABS[id].left });
+      }
+    });
+  }
+
+  function handle(a) {
+    const id = a.pid;
+    if (a.type === 'kill') {
+      if (HS.phase !== 'playing' || TEAM[id] !== 'impostor' || !isAlive(id)) return;
+      const kd = roleDef(JOB[id]);
+      if (kd && kd.noKill) return;   // 폭탄광은 폭탄으로만 탈락시킬 수 있다
+      const t = a.target;
+      if (!isAlive(t) || TEAM[t] === 'impostor') return;
+      if ((KCD[id] || 0) > now() + 500) return;
+      if (!canReach(id, t)) return;
+      KCD[id] = now() + SET.killCooldown * 1000;
+      secret(id, { kcd: KCD[id] });
+      killPlayer(t, id);
+    } else if (a.type === 'ability') {
+      const def = roleDef(JOB[id]);
+      if (!def || def.type !== 'active' || !def.use || !isAlive(id)) return;
+      if (def.target === 'meeting' ? HS.phase !== 'meeting' : HS.phase !== 'playing') return;
+      const ab = ABS[id] || { ready: 0, left: def.uses };
+      if ((ab.ready || 0) > now() + 300) return;
+      if (ab.left != null && ab.left <= 0) return;
+      if (def.target === 'player' && POS[id] && POS[id].v) return;
+      if (!def.use(api, id, a)) return;
+      if (!alive) return;
+      setAbility(id, { ready: now() + def.cooldown * 1000, left: ab.left != null ? ab.left - 1 : null });
+      if (HS.phase === 'playing' || HS.phase === 'meeting') save();
+    } else if (a.type === 'bombPass') {
+      const b = mem.bomb;
+      if (HS.phase !== 'playing' || !b || b.holder !== id || !isAlive(id)) return;
+      if (now() < b.passReady - 300) return;
+      const t = a.target;
+      if (t === b.owner) { note(id, '💣 이 사람에게는 폭탄을 넘길 수 없어요!'); return; }
+      if (!canReach(id, t)) return;
+      b.holder = t;
+      b.passReady = now() + BOMB_PASS_SEC * 1000;
+      secret(id, { bomb: null });
+      secret(t, { bomb: { until: b.at, passReady: b.passReady } });
+      note(t, '💣 누군가 나에게 폭탄을 넘겼어요! 빨리 다른 사람에게 넘기세요!');
+      saveMem();
+    } else if (a.type === 'report') {
+      if (HS.phase !== 'playing' || !isAlive(id) || !HS.bodies || !HS.bodies[a.body] || HS.bodies[a.body].bomb) return;
+      startMeeting('report', id, a.body);
+    } else if (a.type === 'sabotage') {
+      if (HS.phase !== 'playing' || TEAM[id] !== 'impostor') return;
+      if (fakeCount(id) < (HS.sabNeed || 0)) { note(id, '🎭 가짜 미션을 ' + ((HS.sabNeed || 0) - fakeCount(id)) + '개 더 해야 방해 공작을 쓸 수 있어요.'); return; }
+      const t = now();
+      if (a.kind === 'doors') {
+        if (!MAP.rooms.find(r => r.id === a.room)) return;
+        HS.doorReady = HS.doorReady || {};
+        if ((HS.doorReady[a.room] || 0) > t || (HS.doorStart || 0) > t) return;
+        HS.doors = HS.doors || {};
+        HS.doors[a.room] = t + DOOR_CLOSE_SEC * 1000;
+        HS.doorReady[a.room] = t + DOOR_COOLDOWN_SEC * 1000;
+        save();
+        return;
+      }
+      const info = SABOTAGE[a.kind];
+      if (!info || HS.sab || (HS.sabReady || 0) > t) return;
+      HS.sab = { kind: a.kind, at: t };
+      if (info.critical) HS.sab.deadline = t + SAB_CRITICAL_SEC * 1000;
+      save();
+    } else if (a.type === 'fix') {
+      const s = HS.sab;
+      if (HS.phase !== 'playing' || !s || s.kind !== a.kind || !isAlive(id)) return;
+      if (s.kind === 'oxygen') {
+        s.fixed = s.fixed || {};
+        s.fixed[a.part] = true;
+        if (s.fixed.a && s.fixed.b) clearSab(); else save();
+      } else if (s.kind === 'lights' || s.kind === 'comms') clearSab();
+    } else if (a.type === 'hold') {
+      const s = HS.sab;
+      if (HS.phase !== 'playing' || !s || s.kind !== 'reactor' || !isAlive(id)) return;
+      s.holds = s.holds || {};
+      if (a.on) s.holds[a.part] = { pid: id, t: now() }; else delete s.holds[a.part];
+      const ha = s.holds.a, hb = s.holds.b, t = now();
+      if (ha && hb && ha.pid !== hb.pid && t - ha.t < 1500 && t - hb.t < 1500) clearSab(); else save();
+    } else if (a.type === 'emergency') {
+      if (HS.phase !== 'playing' || !isAlive(id)) return;
+      if (HS.sab && SABOTAGE[HS.sab.kind].critical) return;
+      if ((HS.buttonReady || 0) > now() + 500) return;
+      if (HS.emergencyUsed && HS.emergencyUsed[id]) return;
+      HS.emergencyUsed = HS.emergencyUsed || {};
+      HS.emergencyUsed[id] = true;
+      startMeeting('emergency', id, null);
+    } else if (a.type === 'fakeTask') {
+      if (HS.phase !== 'playing' || TEAM[id] === 'crew' || !(TASKS[id] || []).includes(a.station)) return;
+      mem.fake = mem.fake || {};
+      mem.fake[id] = mem.fake[id] || {};
+      if (mem.fake[id][a.station]) return;
+      mem.fake[id][a.station] = true;
+      saveMem();
+      const n = fakeCount(id);
+      secret(id, { ['fdone/' + a.station]: true });
+      if (TEAM[id] === 'impostor' && n === (HS.sabNeed || 0)) note(id, '🔓 이제 방해 공작과 문 잠그기를 쓸 수 있어요!');
+    } else if (a.type === 'task') {
+      if (HS.phase !== 'playing' && HS.phase !== 'meeting') return;
+      if (TEAM[id] !== 'crew' || !(TASKS[id] || []).includes(a.station)) return;
+      mem.done = mem.done || {};
+      const key = id + '|' + a.station;
+      if (mem.done[key]) return;
+      mem.done[key] = true;
+      saveMem();
+      secret(id, { ['done/' + a.station]: true });
+      HS.taskDone = (HS.taskDone || 0) + 1;
+      if (!checkWin()) save();
+    } else if (a.type === 'vote') {
+      const m = HS.meeting;
+      if (HS.phase !== 'meeting' || !m || !isAlive(id)) return;
+      if (now() < m.discussEnd - 500) return;
+      HS.votes = HS.votes || {};
+      if (HS.votes[id]) return;
+      if (HS.silenced && HS.silenced[id]) return;   // 침묵술사에게 침묵당함
+      if (a.target !== 'skip' && !isAlive(a.target)) return;
+      HS.votes[id] = a.target;
+      const aliveIds = Object.keys(HS.alive).filter(x => isAlive(x) && P[x] && P[x].online !== false && !(HS.silenced && HS.silenced[x]));
+      if (aliveIds.every(x => HS.votes[x])) endVoting(); else save();
+    }
+  }
+
+  function fakeCount(id) { return Object.keys((mem.fake && mem.fake[id]) || {}).length; }
+  function sabCooldownMs() {
+    const hacker = Object.keys(JOB).some(id => isAlive(id) && roleDef(JOB[id]) && roleDef(JOB[id]).sabHalf);
+    return SAB_COOLDOWN_SEC * 1000 * (hacker ? 0.5 : 1);
+  }
+  function clearSab() {
+    HS.sab = null;
+    HS.sabReady = now() + sabCooldownMs();
+    save();
+  }
+
+  function startMeeting(type, caller, body) {
+    const t = now();
+    HS.phase = 'meeting';
+    HS.sab = null;
+    HS.doors = null;
+    HS.disguise = null;     // 변신은 회의 때 풀린다
+    HS.event = null;        // 맵 이벤트도 멈춘다 (회의가 끝나면 다시 일정)
+    mem.nextEvent = 0;
+    HS.invis = null;        // 투명도 풀린다
+    HS.silenced = null;     // 침묵은 회의마다 새로
+    mem.shields = {};       // 보호막은 다음 회의 전까지만
+    clearBomb();            // 폭탄은 터지지 않고 사라진다
+    mem.lastKillers = mem.killedSince.slice();   // 탐정은 '지난 회의 이후'를 조사
+    mem.killedSince = [];
+    saveMem();
+    HS.meeting = {
+      id: 'm' + t, type, caller, body: body || null,
+      discussEnd: t + SET.discuss * 1000,
+      voteEnd: t + (SET.discuss + SET.vote) * 1000,
+    };
+    HS.votes = null;
+    HS.bodies = null;
+    save();
+  }
+
+  function endVoting() {
+    const counts = {};
+    let skip = 0;
+    const votes = HS.votes || {};
+    for (const v in votes) {
+      const def = roleDef(JOB[v]);
+      const w = (def && def.voteWeight) || 1;     // 함장은 2표
+      if (votes[v] === 'skip') skip += w;
+      else counts[votes[v]] = (counts[votes[v]] || 0) + w;
+    }
+    let top = null, topN = 0, tie = false;
+    for (const id in counts) {
+      if (counts[id] > topN) { top = id; topN = counts[id]; tie = false; }
+      else if (counts[id] === topN) tie = true;
+    }
+    let target = null;
+    if (top && !tie && topN > skip) target = top;
+    if (target) HS.alive[target] = false;
+    HS.phase = 'ejecting';
+    HS.eject = {
+      target,
+      wasImpostor: (target && SET.confirmEject) ? TEAM[target] === 'impostor' : null,
+      counts, skip,
+      votes: SET.anonymousVotes ? null : Object.assign({}, votes),
+      reason: target ? '' : (tie ? '동점이 나왔어요' : '건너뛰기가 많았어요'),
+      endsAt: now() + 6000,
+    };
+    save();
+  }
+
+  function finishEject() {
+    const ejected = HS.eject && HS.eject.target;
+    HS.meeting = null; HS.votes = null; HS.eject = null; HS.silenced = null;
+    HS.phase = 'playing';
+    // 중립 단독 승리(예: 관종 외계인 추방)를 다른 승리보다 먼저 판정
+    if (ejected) {
+      const def = roleDef(JOB[ejected]);
+      if (def && def.onEject && def.onEject(api, ejected)) return;
+    }
+    if (checkWin()) return;
+    resetCooldowns(false);
+    HS.sabReady = now() + sabCooldownMs();
+    HS.doorStart = now() + sabCooldownMs();
+    HS.buttonReady = now() + 15000;
+    save();
+  }
+
+  function endGame(winner, reason, winnerId) {
+    HS.phase = 'ended';
+    HS.winner = winner;
+    HS.winnerId = winnerId || null;
+    HS.reason = reason;
+    const reveal = {};
+    Object.keys(TEAM).forEach(id => { reveal[id] = { team: TEAM[id], job: JOB[id] }; });
+    HS.reveal = reveal;
+    HS.meeting = null; HS.votes = null; HS.bodies = null; HS.sab = null; HS.doors = null; HS.disguise = null; HS.invis = null; HS.silenced = null; HS.event = null;
+    clearBomb();
+    save();
+    changed();
+  }
+
+  // 승리 조건 확인. 끝났으면 true
+  function checkWin() {
+    if (HS.phase === 'lobby' || HS.phase === 'ended' || HS.phase === 'ejecting') return false;
+    const ids = Object.keys(HS.alive || {});
+    const aliveImp = ids.filter(id => isAlive(id) && TEAM[id] === 'impostor').length;
+    const aliveOther = ids.filter(id => isAlive(id) && TEAM[id] !== 'impostor').length; // 크루원 + 중립
+    let winner = null, reason = '';
+    if (HS.sab && HS.sab.deadline && now() >= HS.sab.deadline) {
+      winner = 'impostor';
+      reason = HS.sab.kind === 'oxygen' ? '산소가 바닥났어요!' : '엔진이 폭발했어요!';
+    }
+    else if (aliveImp === 0) { winner = 'crew'; reason = '배신자를 모두 찾아냈어요!'; }
+    else if (HS.taskTotal > 0 && HS.taskDone >= HS.taskTotal) { winner = 'crew'; reason = '모든 미션을 완료했어요!'; }
+    else if (aliveImp >= aliveOther) { winner = 'impostor'; reason = '배신자의 수가 나머지와 같아졌어요!'; }
+    if (!winner) return false;
+    endGame(winner, reason, null);
+    return true;
+  }
+
+  /* ---------- 방장 조작 ---------- */
+  function pickJobs(team, n) {
+    const off = SET.jobs || {};
+    let pool = rolesOfTeam(team).filter(r => off[r.id] !== false).map(r => r.id);
+    if (!pool.length) pool = rolesOfTeam(team).map(r => r.id);
+    const out = [];
+    // 겹치지 않게 먼저 한 바퀴, 모자라면 다시 섞어서 이어 붙인다
+    while (out.length < n) out.push(...shuffle(pool));
+    return out.slice(0, n);
+  }
+
+  function start() {
+    if (HS.phase !== 'lobby') return null;
+    const ids = orderedIds(P).filter(id => P[id].online !== false && P[id].color);
+    if (ids.length < GAME.MIN_PLAYERS) return '최소 ' + GAME.MIN_PLAYERS + '명이 필요해요.';
+    orderedIds(P).forEach(id => { if (!ids.includes(id)) Net.remove(base + '/players/' + id); });
+
+    const mapId = SET.map === 'random' ? MAP_IDS[Math.floor(Math.random() * MAP_IDS.length)] : (MAPS[SET.map] ? SET.map : 'ship');
+    setMap(mapId);
+    const n = ids.length;
+    const impN = Math.max(1, Math.min(SET.impostors, maxImpostors(n)));
+    const off = SET.jobs || {};
+    const neutralPool = rolesOfTeam('neutral').filter(r => off[r.id] !== false).length;
+    const neuN = n >= 6 ? Math.max(0, Math.min(SET.neutrals, neutralPool, n - impN - 2)) : 0;
+    const order = shuffle(ids);
+    TEAM = {}; JOB = {}; TASKS = {}; ABS = {}; KCD = {};
+    const imps = order.slice(0, impN), neus = order.slice(impN, impN + neuN), crews = order.slice(impN + neuN);
+    const impJobs = pickJobs('impostor', imps.length), neuJobs = pickJobs('neutral', neus.length), crewJobs = pickJobs('crew', crews.length);
+    imps.forEach((id, i) => { TEAM[id] = 'impostor'; JOB[id] = impJobs[i]; });
+    neus.forEach((id, i) => { TEAM[id] = 'neutral'; JOB[id] = neuJobs[i]; });
+    crews.forEach((id, i) => { TEAM[id] = 'crew'; JOB[id] = crewJobs[i]; });
+
+    mem = { bomb: null, killedSince: [], lastKillers: [], collected: {}, done: {}, shields: {}, deaths: {}, silUsed: {} };
+    const t = now();
+    const secret = {};
+    const taskN = Math.min(SET.tasks, MAP.stations.length);
+    ids.forEach(id => {
+      TASKS[id] = shuffle(MAP.stations.map(s => s.id)).slice(0, taskN);
+      const def = roleDef(JOB[id]);
+      const s = { role: TEAM[id], job: JOB[id], tasks: TASKS[id], partners: TEAM[id] === 'impostor' ? imps.filter(x => x !== id) : [] };
+      if (def && def.type === 'active') {
+        const wait = def.firstCooldown != null ? def.firstCooldown : def.cooldown;
+        ABS[id] = { ready: t + wait * 1000, left: def.uses };
+        s.ab = ABS[id];
+      }
+      if (TEAM[id] === 'impostor') { KCD[id] = t + 12000; s.kcd = KCD[id]; }
+      if (JOB[id] === 'collector') s.goal = collectorGoal(n);
+      secret[id] = s;
+    });
+    Net.set(base + '/secret', secret);
+    Net.set(base + '/engine', mem);
+    const al = {};
+    ids.forEach(id => { al[id] = true; });
+    HS = {
+      phase: 'playing',
+      map: mapId,
+      round: (HS.round || 0) + 1,
+      startedAt: t,
+      alive: al,
+      taskTotal: crews.length * taskN,
+      taskDone: 0,
+      impCount: impN,
+      neuCount: neuN,
+      sabReady: t + 15000,
+      buttonReady: t + 15000,
+    };
+    // 시작하자마자 방해 공작을 못 하게: 방해·문 잠그기 모두 쿨다운만큼 기다린 뒤 가능
+    HS.sabReady = t + sabCooldownMs();
+    HS.doorStart = t + sabCooldownMs();
+    HS.sabNeed = Math.min(SAB_NEED_FAKE, taskN);
+    mem.fake = {};
+    save();
+    changed();
+    return null;
+  }
+
+  function toLobby() {
+    HS = { phase: 'lobby', round: HS.round || 0 };
+    mem = { bomb: null, killedSince: [], lastKillers: [], collected: {}, shields: {}, deaths: {}, silUsed: {} };
+    Net.remove(base + '/secret');
+    Net.remove(base + '/engine');
+    save();
+    changed();
+  }
+
+  function goneMidGame(id) {
+    if (HS.phase === 'lobby' || HS.phase === 'ended' || !HS.alive || !HS.alive[id]) return;
+    HS.alive[id] = false;
+    if (mem.bomb && mem.bomb.holder === id) clearBomb();
+    if (!checkWin()) save();
+  }
+  function kick(id) {
+    Net.remove(base + '/players/' + id);
+    Net.remove(base + '/pos/' + id);
+    goneMidGame(id);
+    changed();
+  }
+
+  function setSettings(patch) {
+    SET = Object.assign({}, SET, patch);
+    Net.set(base + '/settings', SET);
+  }
+
+  const timer = setInterval(() => {
+    const t = now();
+    if (HS.phase === 'meeting' && HS.meeting && t >= HS.meeting.voteEnd) { endVoting(); changed(); }
+    else if (HS.phase === 'ejecting' && HS.eject && t >= HS.eject.endsAt) { finishEject(); changed(); }
+    else if (HS.phase === 'playing') {
+      if (HS.sab && HS.sab.deadline && t >= HS.sab.deadline) { checkWin(); return; }
+      // 폭탄 폭발: 그때 들고 있는 사람이 탈락, 범인은 폭탄광
+      const b = mem.bomb;
+      if (b && t >= b.at) {
+        const holder = b.holder, owner = b.owner;
+        clearBomb();
+        if (isAlive(holder)) killPlayer(holder, owner, { bomb: true });
+        changed();
+      }
+      tickEvent(t);
+      if (HS.invis) {
+        let dirty = false;
+        for (const id in HS.invis) if (HS.invis[id] <= t) { delete HS.invis[id]; dirty = true; }
+        if (dirty) save();
+      }
+      // 끝난 변신 정리
+      if (HS.disguise) {
+        let dirty = false;
+        for (const id in HS.disguise) if (HS.disguise[id].until <= t) { delete HS.disguise[id]; dirty = true; }
+        if (dirty) save();
+      }
+    }
+  }, 250);
+
+  const beat = () => { if (alive) Net.set(base + '/beat', now()); };
+  beat();
+  const beatTimer = setInterval(beat, 2000);
+  function destroy() {
+    if (!alive) return;
+    alive = false;
+    clearInterval(timer);
+    clearInterval(beatTimer);
+    unsubs.forEach(f => f());
+  }
+
+  if (HS.phase === 'ejecting' && !HS.eject) finishEject();
+  checkWin();
+
+  return {
+    start, toLobby, kick, setSettings, destroy,
+    get state() { return HS; },
+    get players() { return P; },
+    get roles() { return TEAM; },
+    get jobs() { return JOB; },
+    get settings() { return SET; },
+    get alive() { return alive; },
+    isAlive,
+  };
+}
+
+;
+
+/* ===== js/host.js ===== */
+/* 선생님 화면: 방을 만들고 게임 판정 엔진을 돌립니다 */
+(async function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const SS = {
+    get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { } },
+  };
+
+  $('mode').textContent = Net.mode === 'firebase' ? '● 온라인 모드 (Firebase)' : '● 로컬 테스트 모드 (이 컴퓨터의 탭끼리만 연결)';
+  if (Net.mode === 'firebase') $('mode').classList.add('online');
+  $('join-url').textContent = location.href.replace(/host\.html.*$/, '').replace(/^https?:\/\//, '');
+
+  await Net.ready;
+
+  /* ---------- 방 만들기 / 이어서 열기 ---------- */
+  let hostId = SS.get('sc_host_id');
+  if (!hostId) { hostId = 'teacher-' + Math.random().toString(36).slice(2, 10); SS.set('sc_host_id', hostId); }
+  let code = SS.get('sc_host_room');
+  if (code) {
+    const meta = await Net.get('rooms/' + code + '/meta');
+    if (!meta) code = null;
+  }
+  if (!code) code = await createRoom(hostId, 'teacher');
+  SS.set('sc_host_room', code);
+  const base = 'rooms/' + code;
+  $('code').textContent = code;
+  document.title = '방 ' + code + ' · 우주탐사선';
+  await Net.update(base + '/meta', { closed: null, hostAt: Net.now(), owner: hostId, ownerType: 'teacher' });
+  Net.onDisconnectSet(base + '/meta/closed', true);
+
+  const E = await createEngine(base, hostId, render);
+  const P = () => E.players;
+  const HS = () => E.state;
+  const pname = id => (P()[id] && P()[id].name) || '??';
+
+  /* ---------- 설정 폼 ---------- */
+  const SET_KEYS = ['map', 'events', 'impostors', 'killCooldown', 'tasks', 'discuss', 'vote', 'confirmEject', 'anonymousVotes', 'maxPlayers'];
+  function fillSettings() {
+    if (HS().phase === 'lobby') renderJobSettings($('s-jobs'), E.settings, p => E.setSettings(p));
+    SET_KEYS.forEach(k => {
+      const el = $('s-' + k);
+      if (document.activeElement !== el) {
+        if (el.type === 'checkbox') el.checked = !!E.settings[k]; else el.value = E.settings[k];
+      }
+      el.disabled = HS().phase !== 'lobby';
+    });
+  }
+  SET_KEYS.forEach(k => {
+    $('s-' + k).addEventListener('change', e => {
+      const el = e.target;
+      let v = el.type === 'checkbox' ? el.checked : (k === 'map' ? el.value : Number(el.value));
+      if (el.type === 'number') {
+        v = Math.max(Number(el.min), Math.min(Number(el.max), v || Number(el.min)));
+        el.value = v;
+      }
+      E.setSettings({ [k]: v });
+    });
+  });
+
+  $('start').onclick = () => { $('start-err').textContent = E.start() || ''; };
+  $('to-lobby').onclick = () => {
+    if (HS().phase !== 'ended' && !confirm('진행 중인 게임을 끝내고 대기실로 돌아갈까요?')) return;
+    E.toLobby();
+  };
+  $('detail').onchange = render;
+
+  setInterval(renderPhase, 250);
+  setInterval(() => Net.update(base + '/meta', { hostAt: Net.now() }), 15000);
+
+  /* ---------- 화면 그리기 ---------- */
+  function render() {
+    const players = P(), hs = HS(), roles = E.roles;
+    const ids = orderedIds(players);
+    $('pcount').textContent = ids.length;
+    const list = $('plist');
+    list.innerHTML = '';
+    ids.forEach(id => {
+      const p = players[id];
+      const c = document.createElement('div');
+      c.className = 'pcard' + (p.online === false ? ' off' : '');
+      c.appendChild(avatarCanvas(colorHex(p.color), 70, { ghost: hs.alive && hs.alive[id] === false, hat: p.hat || '' }));
+      const nm = document.createElement('div');
+      nm.className = 'nm';
+      nm.textContent = p.name + (p.online === false ? ' (끊김)' : '');
+      c.appendChild(nm);
+      const k = document.createElement('button');
+      k.className = 'kick'; k.textContent = '✕'; k.title = '내보내기';
+      k.onclick = () => { if (confirm(pname(id) + ' 학생을 방에서 내보낼까요?')) E.kick(id); };
+      c.appendChild(k);
+      list.appendChild(c);
+    });
+    const lobby = hs.phase === 'lobby';
+    $('lobby-ctrl').classList.toggle('hidden', !lobby);
+    $('game-ctrl').classList.toggle('hidden', lobby);
+    $('start').disabled = ids.length < GAME.MIN_PLAYERS;
+    fillSettings();
+    if (!lobby) {
+      $('hbar').style.width = (hs.taskTotal ? (hs.taskDone / hs.taskTotal * 100) : 0) + '%';
+      const det = $('detail').checked;
+      const al = $('alive');
+      al.innerHTML = '';
+      orderedIds(players, Object.keys(hs.alive || {})).forEach(id => {
+        const s = document.createElement('span');
+        if (det || hs.phase === 'ended') {
+          const jd = roleDef(E.jobs[id]);
+          s.textContent = pname(id) + (jd ? ' · ' + jd.icon + jd.name : '') + (roles[id] === 'impostor' ? ' 🔪' : '');
+          if (roles[id] === 'impostor') s.className = 'imp';
+          if (!E.isAlive(id)) s.classList.add('dead');
+        } else s.textContent = pname(id);
+        al.appendChild(s);
+      });
+    }
+    renderPhase();
+  }
+  function renderPhase() {
+    const hs = HS(), ph = $('phase'), sub = $('phase-sub');
+    const t = Net.now();
+    const ids = Object.keys(hs.alive || {});
+    const aliveN = ids.filter(E.isAlive).length;
+    if (hs.phase === 'playing') {
+      ph.textContent = '🛰 게임 진행 중';
+      sub.textContent = '생존 ' + aliveN + '명 / ' + ids.length + '명 · 미션 ' + (hs.taskDone || 0) + '/' + (hs.taskTotal || 0);
+    } else if (hs.phase === 'meeting' && hs.meeting) {
+      const m = hs.meeting;
+      const voting = t >= m.discussEnd;
+      const left = Math.max(0, Math.ceil(((voting ? m.voteEnd : m.discussEnd) - t) / 1000));
+      ph.textContent = (m.type === 'report' ? '📢 탈락자 발견 회의' : '🚨 긴급 회의') + ' · ' + (voting ? '투표 ' : '토론 ') + left + '초';
+      sub.textContent = pname(m.caller) + ' 학생이 회의를 열었어요. 투표 ' + Object.keys(hs.votes || {}).length + '/' + aliveN;
+    } else if (hs.phase === 'ejecting' && hs.eject) {
+      ph.textContent = '🗳 투표 결과';
+      sub.textContent = hs.eject.target ? pname(hs.eject.target) + ' 학생이 추방되었어요.' : '아무도 추방되지 않았어요. (' + hs.eject.reason + ')';
+    } else if (hs.phase === 'ended') {
+      ph.textContent = hs.winner === 'crew' ? '🎉 크루원 승리!' : '🔪 배신자 승리!';
+      sub.textContent = (hs.reason || '') + ' 다음 판은 아래 버튼으로 대기실로 돌아간 뒤 시작하세요.';
+    }
+    $('to-lobby').textContent = hs.phase === 'ended' ? '↩ 대기실로 (다음 판 준비)' : '⏹ 게임 끝내고 대기실로';
+  }
+  startUpdateCheck();
+  render();
+})();
+
+;

@@ -1,12 +1,32 @@
-// 배포 전에 실행: 버전 번호를 새로 만들어 index.html, host.html, version.json 에 넣는다
+// 배포 전에 실행: 게임 코드를 파일 하나로 묶고, 버전 번호를 새로 만들어 넣는다
 // 사용법: node tools/bump.js
-// 브라우저가 옛날 파일을 기억(캐시)하지 않도록 css·js 주소 뒤에 ?v=버전 을 붙인다.
+// - js 폴더의 파일 30개를 js/app.js(학생 화면), js/app-host.js(선생님 화면) 하나로 묶는다.
+//   태블릿이 파일을 30번 따로 받지 않아도 되어서 처음 열 때 훨씬 가볍다.
+//   ※ app.js, app-host.js 는 자동으로 만들어지는 파일이라 직접 고치지 않는다. 원래 파일을 고친 뒤 이 스크립트를 다시 실행.
+// - 브라우저가 옛날 파일을 기억(캐시)하지 않도록 css·js 주소 뒤에 ?v=버전 을 붙인다.
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
 const d = new Date();
 const pad = n => String(n).padStart(2, '0');
 const v = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}`;
+
+const ROLES = ['core', 'sheriff', 'detective', 'bell', 'bomber', 'morph', 'alien', 'collector', 'medic', 'engineer', 'guardian',
+  'tracker', 'captain', 'coroner', 'signaler', 'mechanic', 'invisible', 'silencer', 'cleaner', 'hacker'].map(r => 'js/roles/' + r + '.js');
+const BUNDLES = {
+  'js/app.js': ['js/config.js', 'js/net.js', 'js/common.js', 'js/sound.js', 'js/maps.js', 'js/tasks.js', ...ROLES, 'js/engine.js', 'js/player.js'],
+  'js/app-host.js': ['js/config.js', 'js/net.js', 'js/common.js', 'js/maps.js', ...ROLES, 'js/engine.js', 'js/host.js'],
+};
+for (const out in BUNDLES) {
+  // 원래 파일 대부분이 'use strict' 라서 묶은 파일 전체를 strict 로 둔다
+  let code = "'use strict';\n/* 자동으로 만든 파일입니다. 직접 고치지 마세요. 원래 파일을 고친 뒤 node tools/bump.js 를 실행하세요. */\n";
+  for (const f of BUNDLES[out]) {
+    const src = fs.readFileSync(path.join(root, f), 'utf8');
+    // 원래 파일의 'use strict' 범위나 마지막 세미콜론 누락 때문에 이어 붙인 코드가 꼬이지 않도록 줄을 띄우고 ; 로 끝낸다
+    code += `\n/* ===== ${f} ===== */\n` + src + '\n;\n';
+  }
+  fs.writeFileSync(path.join(root, out), code);
+}
 
 for (const f of ['index.html', 'host.html']) {
   const p = path.join(root, f);
@@ -15,8 +35,8 @@ for (const f of ['index.html', 'host.html']) {
   s = s.replace(/((?:href|src)="(?:css|js)\/[^"?]+\.(?:css|js))(\?v=[^"]*)?"/g, `$1?v=${v}"`);
   // 페이지가 알고 있는 버전 번호
   if (/window\.APP_VERSION = '[^']*'/.test(s)) s = s.replace(/window\.APP_VERSION = '[^']*'/, `window.APP_VERSION = '${v}'`);
-  else s = s.replace('<script src="js/config.js', `<script>window.APP_VERSION = '${v}';</script>\n<script src="js/config.js`);
   fs.writeFileSync(p, s);
 }
 fs.writeFileSync(path.join(root, 'version.json'), JSON.stringify({ v }) + '\n');
-console.log('버전', v);
+const kb = f => Math.round(fs.statSync(path.join(root, f)).size / 1024);
+console.log('버전', v, '| app.js', kb('js/app.js') + 'KB', '| app-host.js', kb('js/app-host.js') + 'KB');

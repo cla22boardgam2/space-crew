@@ -30,22 +30,14 @@ input { font: inherit; }
 /* ---------- 공통 패널 ---------- */
 .screen { position: fixed; inset: 0; display: flex; padding: 16px; overflow-y: auto; }
 .screen > .card { margin: auto; }
-.starfield {
-  background:
-    radial-gradient(1px 1px at 10% 20%, #fff8, transparent),
-    radial-gradient(1px 1px at 30% 80%, #fff6, transparent),
-    radial-gradient(2px 2px at 70% 30%, #fff7, transparent),
-    radial-gradient(1px 1px at 85% 65%, #fff5, transparent),
-    radial-gradient(1px 1px at 50% 50%, #fff4, transparent),
-    radial-gradient(ellipse at 50% 120%, #1b2a5a 0%, var(--bg) 60%);
-}
+.starfield { background: linear-gradient(180deg, var(--bg) 40%, #142050 100%); }
 .card {
   background: var(--panel);
   border: 2px solid var(--line);
   border-radius: 20px;
   padding: 24px 28px;
   width: min(520px, 100%);
-  box-shadow: 0 20px 60px #0008;
+  box-shadow: 0 8px 20px #0006;
 }
 .title { font-size: 30px; font-weight: 800; margin: 0 0 4px; }
 .sub { color: var(--muted); margin: 0 0 18px; }

@@ -145,6 +145,7 @@
       Net.onDisconnectSet(base + '/players/' + pid + '/online', false);
       err.textContent = '';
       joined = true;
+      startLoop();
       subscribe();
       goFullscreen();
     } catch (e) {
@@ -1181,9 +1182,16 @@
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
     W = window.innerWidth; H = window.innerHeight;
-    cv.width = W * dpr; cv.height = H * dpr;
+    if (cv.width !== Math.round(W * dpr)) cv.width = Math.round(W * dpr);
+    if (cv.height !== Math.round(H * dpr)) cv.height = Math.round(H * dpr);
   }
-  window.addEventListener('resize', resize);
+  // 이름·방 번호를 쓸 때 키보드가 오르내리며 크기 변경이 수십 번 일어난다 → 게임 화면일 때만, 한 프레임에 한 번만
+  let resizeQueued = false;
+  window.addEventListener('resize', () => {
+    if (resizeQueued || $('game').classList.contains('hidden')) return;
+    resizeQueued = true;
+    requestAnimationFrame(() => { resizeQueued = false; resize(); });
+  });
 
   // 맵은 맵이 바뀔 때만 한 번 그려 두고 재사용
   const mapCv = document.createElement('canvas');
@@ -1703,9 +1711,10 @@
       console.error(e);
       if (++loopErr === 30) showCrash(e);
     }
-    requestAnimationFrame(loop);
+    if (joined) requestAnimationFrame(loop); else looping = false;
   }
-  let loopErr = 0;
+  let loopErr = 0, looping = false;
+  function startLoop() { if (looping) return; looping = true; last = performance.now(); requestAnimationFrame(loop); }
   function frame(t, dt) {
     if (joined && S) {
       update(dt);
@@ -1735,7 +1744,6 @@
     $('btn-crash').onclick = () => location.reload();
   }
   resize();
-  requestAnimationFrame(loop);
   // 시험용: 주소에 ?debug 가 있을 때만 순간 이동 등을 쓸 수 있다
   if (new URLSearchParams(location.search).has('debug')) {
     window.__test = { me, act, tp: (x, y) => { me.x = x; me.y = y; sendPos(true); }, state: () => S, near: () => near, sec: () => SEC, engine: () => engine, base: () => base, pid, perf: () => PERF, quality: () => Q };
