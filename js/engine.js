@@ -257,7 +257,7 @@ async function createEngine(base, myId, onChange) {
       if (a.kind === 'doors') {
         if (!MAP.rooms.find(r => r.id === a.room)) return;
         HS.doorReady = HS.doorReady || {};
-        if ((HS.doorReady[a.room] || 0) > t) return;
+        if ((HS.doorReady[a.room] || 0) > t || (HS.doorStart || 0) > t) return;
         HS.doors = HS.doors || {};
         HS.doors[a.room] = t + DOOR_CLOSE_SEC * 1000;
         HS.doorReady[a.room] = t + DOOR_COOLDOWN_SEC * 1000;
@@ -393,7 +393,8 @@ async function createEngine(base, myId, onChange) {
     }
     if (checkWin()) return;
     resetCooldowns(false);
-    HS.sabReady = now() + 15000;
+    HS.sabReady = now() + sabCooldownMs();
+    HS.doorStart = now() + sabCooldownMs();
     HS.buttonReady = now() + 15000;
     save();
   }
@@ -497,6 +498,9 @@ async function createEngine(base, myId, onChange) {
       sabReady: t + 15000,
       buttonReady: t + 15000,
     };
+    // 시작하자마자 방해 공작을 못 하게: 방해·문 잠그기 모두 쿨다운만큼 기다린 뒤 가능
+    HS.sabReady = t + sabCooldownMs();
+    HS.doorStart = t + sabCooldownMs();
     save();
     changed();
     return null;

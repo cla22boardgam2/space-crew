@@ -643,7 +643,7 @@
       body.appendChild(el('h3', '', '🚪 문 잠그기 (' + DOOR_CLOSE_SEC + '초)'));
       const dg = el('div', 'door-grid');
       MAP.labels.forEach(r => {
-        const left = Math.ceil(((((S.doorReady || {})[r.id]) || 0) - t) / 1000);
+        const left = Math.ceil((Math.max(((S.doorReady || {})[r.id]) || 0, S.doorStart || 0) - t) / 1000);
         const b = el('button', 'btn', '🚪 ' + r.name + (left > 0 ? ' (' + left + ')' : ''));
         b.disabled = left > 0;
         b.onclick = () => { act('sabotage', { kind: 'doors', room: r.id }); };
