@@ -24,8 +24,9 @@ async function createRoom(owner, ownerType) {
 }
 
 async function createEngine(base, myId, onChange) {
-  let HS = (await Net.get(base + '/state')) || { phase: 'lobby', round: 0 };
-  let SET = Object.assign({}, DEFAULT_SETTINGS, (await Net.get(base + '/settings')) || {});
+  const [hs0, set0] = await Promise.all([Net.get(base + '/state'), Net.get(base + '/settings')]);
+  let HS = hs0 || { phase: 'lobby', round: 0 };
+  let SET = Object.assign({}, DEFAULT_SETTINGS, set0 || {});
   let P = {}, POS = {};
   let TEAM = {}, JOB = {}, TASKS = {}, ABS = {}, KCD = {};
   let mem = { bomb: null, killedSince: [], lastKillers: [], collected: {}, shields: {}, deaths: {}, silUsed: {} };
@@ -83,6 +84,10 @@ async function createEngine(base, myId, onChange) {
       used.add(c.id); colorPending[id] = c.id;
       Net.update(base + '/players/' + id, { color: c.id });
     });
+    // 게임 도중에 나간 사람은 탈락으로 처리
+    if (HS.phase !== 'lobby' && HS.phase !== 'ended' && HS.alive) {
+      for (const id in HS.alive) if (HS.alive[id] && !P[id]) goneMidGame(id);
+    }
     changed();
   }));
   unsubs.push(Net.on(base + '/pos', v => { POS = v || {}; }));
@@ -503,14 +508,16 @@ async function createEngine(base, myId, onChange) {
     changed();
   }
 
+  function goneMidGame(id) {
+    if (HS.phase === 'lobby' || HS.phase === 'ended' || !HS.alive || !HS.alive[id]) return;
+    HS.alive[id] = false;
+    if (mem.bomb && mem.bomb.holder === id) clearBomb();
+    if (!checkWin()) save();
+  }
   function kick(id) {
     Net.remove(base + '/players/' + id);
     Net.remove(base + '/pos/' + id);
-    if (HS.phase !== 'lobby' && HS.alive && id in HS.alive) {
-      HS.alive[id] = false;
-      if (mem.bomb && mem.bomb.holder === id) clearBomb();
-      if (!checkWin()) save();
-    }
+    goneMidGame(id);
     changed();
   }
 

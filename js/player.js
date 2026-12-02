@@ -117,11 +117,14 @@
     $('btn-join').disabled = true;
     try {
       await Net.ready;
-      const meta = await Net.get('rooms/' + c + '/meta');
+      // 네 가지를 한꺼번에 물어본다 (하나씩 기다리면 인터넷 왕복이 네 번)
+      const r = 'rooms/' + c + '/';
+      const [meta, players0, phase, settings0] = await Promise.all([
+        Net.get(r + 'meta'), Net.get(r + 'players'), Net.get(r + 'state/phase'), Net.get(r + 'settings')]);
       if (!meta || meta.closed) { err.textContent = '방을 찾을 수 없어요. 번호를 확인해 주세요.'; return; }
-      const players = (await Net.get('rooms/' + c + '/players')) || {};
-      const state = (await Net.get('rooms/' + c + '/state')) || {};
-      const settings = Object.assign({}, DEFAULT_SETTINGS, (await Net.get('rooms/' + c + '/settings')) || {});
+      const players = players0 || {};
+      const state = { phase };
+      const settings = Object.assign({}, DEFAULT_SETTINGS, settings0 || {});
       const existing = players[pid];
       if (!existing) {
         if (state.phase && state.phase !== 'lobby') { err.textContent = '이미 게임이 시작됐어요. 다음 판을 기다려 주세요.'; return; }
@@ -158,21 +161,25 @@
     show('screen-join');
     if (msg) message(msg);
   }
-  $('btn-leave').onclick = () => {
+  function leaveRoom() {
     if (base && iAmOwner() && META.ownerType === 'student') {
       const next = orderedIds(P).find(id => id !== pid && P[id].online !== false);
       if (next) Net.update(base + '/meta', { owner: next });
     }
-    if (base) Net.remove(base + '/players/' + pid);
+    if (base) { Net.remove(base + '/players/' + pid); Net.remove(base + '/pos/' + pid); }
     leave();
+  }
+  $('btn-leave').onclick = leaveRoom;
+  // 게임 도중에 나가기: 나가면 이번 판에서는 탈락으로 처리된다
+  const exitAsk = () => {
+    const playing = S && S.phase !== 'lobby' && S.phase !== 'ended' && inGame();
+    if (confirm(playing ? '게임에서 나갈까요?\n나가면 이번 판에서는 탈락 처리되고, 다음 판부터 다시 들어올 수 있어요.' : '방에서 나갈까요?')) leaveRoom();
   };
+  $('btn-exit').onclick = exitAsk;
+  $('btn-exit-end').onclick = exitAsk;
 
+  // 전체화면은 쓰지 않는다 (선생님 요청). 화면이 꺼지지 않게만 한다
   function goFullscreen() {
-    const d = document.documentElement;
-    try {
-      const p = d.requestFullscreen && d.requestFullscreen({ navigationUI: 'hide' });
-      if (p && p.then) p.then(() => { try { screen.orientation.lock('landscape').catch(() => { }); } catch (e) { } }).catch(() => { });
-    } catch (e) { }
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => { }); } catch (e) { }
   }
   document.addEventListener('visibilitychange', () => {
@@ -374,6 +381,10 @@
         (realImp < s.impostors ? ' (배신자 ' + s.impostors + '명은 ' + (s.impostors === 3 ? 10 : 7) + '명 이상일 때 가능)' : '') + ' · 최대 ' + GAME.MAX_PLAYERS + '명';
     }
     const list = $('lb-list');
+    // 명단이 그대로면 다시 그리지 않는다 (친구가 들어올 때마다 모두의 태블릿이 전부 다시 그리면 느려짐)
+    const lsig = ids.map(id => id + ':' + P[id].name + ':' + P[id].color + ':' + (P[id].hat || '') + ':' + (P[id].online === false ? 0 : 1)).join(',') + '|' + META.owner + '|' + (owner && engine ? 1 : 0);
+    if (list.dataset.sig === lsig) return renderHats();
+    list.dataset.sig = lsig;
     list.innerHTML = '';
     ids.forEach(id => {
       const p = P[id];
@@ -389,6 +400,9 @@
       }
       list.appendChild(c);
     });
+    renderHats();
+  }
+  function renderHats() {
     // 모자 고르기
     const row = $('hat-row');
     const mine = hatOf(pid);

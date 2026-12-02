@@ -145,7 +145,27 @@ const GRID = 8;
 function buildGrid(m) {
   const W = Math.ceil(m.w / GRID), H = Math.ceil(m.h / GRID);
   const g = new Uint8Array(W * H);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) g[y * W + x] = walkRaw(m, x * GRID + GRID / 2, y * GRID + GRID / 2) ? 1 : 0;
+  // 모양마다 자기 둘레 상자 안의 칸만 검사한다 (맵 전체를 모양 수만큼 도는 것보다 훨씬 빠름)
+  const mark = (x0, y0, x1, y1, has) => {
+    const gx0 = Math.max(0, Math.floor(x0 / GRID)), gy0 = Math.max(0, Math.floor(y0 / GRID));
+    const gx1 = Math.min(W - 1, Math.floor(x1 / GRID)), gy1 = Math.min(H - 1, Math.floor(y1 / GRID));
+    for (let y = gy0; y <= gy1; y++) for (let x = gx0; x <= gx1; x++) {
+      const i = y * W + x;
+      if (!g[i] && has(x * GRID + GRID / 2, y * GRID + GRID / 2)) g[i] = 1;
+    }
+  };
+  for (const s of m.rooms) {
+    const b = s.rx != null ? [s.cx - s.rx, s.cy - s.ry, s.cx + s.rx, s.cy + s.ry]
+      : s.cx != null ? [s.cx - s.r, s.cy - s.r, s.cx + s.r, s.cy + s.r] : [s.x, s.y, s.x + s.w, s.y + s.h];
+    mark(b[0], b[1], b[2], b[3], (x, y) => shapeHas(s, x, y));
+  }
+  for (const c of m.corridors) {
+    const h = c.w / 2;
+    for (let i = 0; i < c.pts.length - 1; i++) {
+      const a = c.pts[i], b = c.pts[i + 1], seg = { w: c.w, pts: [a, b] };
+      mark(Math.min(a[0], b[0]) - h, Math.min(a[1], b[1]) - h, Math.max(a[0], b[0]) + h, Math.max(a[1], b[1]) + h, (x, y) => pathHas(seg, x, y));
+    }
+  }
   m.grid = g; m.gridW = W; m.gridH = H;
 }
 function inWalk(x, y) {
