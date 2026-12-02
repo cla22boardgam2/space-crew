@@ -98,6 +98,7 @@ const MAP_EVENTS = {
 const EVENT_GAP_SEC = [40, 70];   // 이벤트 사이 간격(초): 이 범위에서 무작위
 const SAB_CRITICAL_SEC = 45;
 const SAB_COOLDOWN_SEC = 30;
+const SAB_NEED_FAKE = 2;   // 배신자가 가짜 미션을 이만큼 해야 방해 공작·문 잠그기를 쓸 수 있다 (미션 수가 더 적으면 그만큼)
 const DOOR_CLOSE_SEC = 10;
 const DOOR_COOLDOWN_SEC = 25;
 const OXYGEN_CODE = '2580';
@@ -395,7 +396,46 @@ function drawVent(ctx, v, open) {
   for (let i = -16; i <= 16; i += 8) { ctx.beginPath(); ctx.moveTo(v.x + i, v.y - 10); ctx.lineTo(v.x + i, v.y + 10); ctx.stroke(); }
   ctx.restore();
 }
-function drawBody(ctx, x, y, hex) {
+// 색을 어둡게 (k: 0 = 검정, 1 = 그대로)
+function darken(hex, k) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  const r = Math.round(((n >> 16) & 255) * k), g = Math.round(((n >> 8) & 255) * k), b = Math.round((n & 255) * k);
+  return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+}
+// 폭탄에 터진 몸: 그을린 폭발 자국 + 까맣게 탄 몸 + 연기와 불씨
+function drawBombBody(ctx, x, y, hex) {
+  ctx.save();
+  ctx.translate(x, y);
+  // 그을린 자국 (들쭉날쭉한 별 모양)
+  ctx.fillStyle = 'rgba(20,14,10,.75)';
+  ctx.beginPath();
+  for (let i = 0; i < 18; i++) {
+    const a = i / 18 * Math.PI * 2, r = (i % 2 ? 40 : 66) + ((i * 37) % 11);
+    const px = Math.cos(a) * r, py = Math.sin(a) * r * 0.5 + 6;
+    i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,120,30,.18)';
+  ctx.beginPath(); ctx.ellipse(0, 6, 34, 14, 0, 0, Math.PI * 2); ctx.fill();
+  // 까맣게 탄 몸
+  ctx.save();
+  ctx.rotate(-Math.PI / 2);
+  drawCrew(ctx, 0, 0, darken(hex, 0.28), { dead: true });
+  ctx.restore();
+  // 불씨
+  ctx.fillStyle = '#ff9800';
+  [[-30, 2], [24, -6], [36, 12], [-14, 18], [8, -14]].forEach(([px, py]) => { ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill(); });
+  // 연기
+  const t = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+  for (let i = 0; i < 3; i++) {
+    const k = (t * 0.5 + i / 3) % 1;
+    ctx.fillStyle = 'rgba(120,120,120,' + (0.45 * (1 - k)).toFixed(2) + ')';
+    ctx.beginPath(); ctx.arc(-14 + i * 14 + Math.sin(t + i) * 6, -10 - k * 60, 10 + k * 14, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawBody(ctx, x, y, hex, bomb) {
+  if (bomb) return drawBombBody(ctx, x, y, hex);
   ctx.save();
   ctx.translate(x, y);
   ctx.fillStyle = 'rgba(255,40,40,.25)';

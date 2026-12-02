@@ -13,7 +13,7 @@
  *   harmful   : 중립 중 '해로운' 직업이면 true (보안요원이 잡으면 성공)
  *   btn, label: 능력 버튼의 아이콘과 글자
  *   use(api, me, action)        : 방장 엔진에서 능력을 처리. 성공하면 true
- *   onDeath(api, me, killer)    : 내가 탈락했을 때 (패시브)
+ *   onDeath(api, me, killer, opts) : 내가 탈락했을 때 (패시브). opts.bomb 이면 폭탄으로 탈락
  *   onEject(api, me)            : 내가 투표로 추방됐을 때. true 를 돌려주면 게임이 끝난 것
  */
 'use strict';

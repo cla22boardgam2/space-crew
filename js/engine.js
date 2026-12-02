@@ -112,7 +112,7 @@ async function createEngine(base, myId, onChange) {
     opts = opts || {};
     if (!isAlive(victim) || HS.phase !== 'playing') return false;
     // 수호대원의 보호막: 다른 사람의 공격을 한 번 막는다
-    if (killer && !opts.self && mem.shields[victim]) {
+    if (killer && !opts.self && !opts.force && mem.shields[victim]) {   // 보안요원 체포(force)는 보호막도 뚫는다
       const g = mem.shields[victim];
       delete mem.shields[victim];
       saveMem();
@@ -124,6 +124,7 @@ async function createEngine(base, myId, onChange) {
     const p = POS[victim] || (killer && POS[killer]) || MAP.button;
     HS.bodies = HS.bodies || {};
     HS.bodies[victim] = { x: p.x, y: p.y };
+    if (opts.bomb) HS.bodies[victim].bomb = 1;   // 폭탄으로 터진 몸: 신고할 수 없다
     if (killer && !opts.self) {
       // 변신 중이면 피해자에게는 변신한 모습이 범인으로 보인다
       const d = HS.disguise && HS.disguise[killer];
@@ -136,7 +137,7 @@ async function createEngine(base, myId, onChange) {
     saveMem();
     if (checkWin()) return true;
     const def = roleDef(JOB[victim]);
-    if (def && def.onDeath) def.onDeath(api, victim, killer);
+    if (def && def.onDeath) def.onDeath(api, victim, killer, opts);
     if (HS.phase === 'playing') save();
     return true;
   }
@@ -249,10 +250,11 @@ async function createEngine(base, myId, onChange) {
       note(t, '💣 누군가 나에게 폭탄을 넘겼어요! 빨리 다른 사람에게 넘기세요!');
       saveMem();
     } else if (a.type === 'report') {
-      if (HS.phase !== 'playing' || !isAlive(id) || !HS.bodies || !HS.bodies[a.body]) return;
+      if (HS.phase !== 'playing' || !isAlive(id) || !HS.bodies || !HS.bodies[a.body] || HS.bodies[a.body].bomb) return;
       startMeeting('report', id, a.body);
     } else if (a.type === 'sabotage') {
       if (HS.phase !== 'playing' || TEAM[id] !== 'impostor') return;
+      if (fakeCount(id) < (HS.sabNeed || 0)) { note(id, '🎭 가짜 미션을 ' + ((HS.sabNeed || 0) - fakeCount(id)) + '개 더 해야 방해 공작을 쓸 수 있어요.'); return; }
       const t = now();
       if (a.kind === 'doors') {
         if (!MAP.rooms.find(r => r.id === a.room)) return;
@@ -292,6 +294,16 @@ async function createEngine(base, myId, onChange) {
       HS.emergencyUsed = HS.emergencyUsed || {};
       HS.emergencyUsed[id] = true;
       startMeeting('emergency', id, null);
+    } else if (a.type === 'fakeTask') {
+      if (HS.phase !== 'playing' || TEAM[id] === 'crew' || !(TASKS[id] || []).includes(a.station)) return;
+      mem.fake = mem.fake || {};
+      mem.fake[id] = mem.fake[id] || {};
+      if (mem.fake[id][a.station]) return;
+      mem.fake[id][a.station] = true;
+      saveMem();
+      const n = fakeCount(id);
+      secret(id, { ['fdone/' + a.station]: true });
+      if (TEAM[id] === 'impostor' && n === (HS.sabNeed || 0)) note(id, '🔓 이제 방해 공작과 문 잠그기를 쓸 수 있어요!');
     } else if (a.type === 'task') {
       if (HS.phase !== 'playing' && HS.phase !== 'meeting') return;
       if (TEAM[id] !== 'crew' || !(TASKS[id] || []).includes(a.station)) return;
@@ -317,6 +329,7 @@ async function createEngine(base, myId, onChange) {
     }
   }
 
+  function fakeCount(id) { return Object.keys((mem.fake && mem.fake[id]) || {}).length; }
   function sabCooldownMs() {
     const hacker = Object.keys(JOB).some(id => isAlive(id) && roleDef(JOB[id]) && roleDef(JOB[id]).sabHalf);
     return SAB_COOLDOWN_SEC * 1000 * (hacker ? 0.5 : 1);
@@ -501,6 +514,8 @@ async function createEngine(base, myId, onChange) {
     // 시작하자마자 방해 공작을 못 하게: 방해·문 잠그기 모두 쿨다운만큼 기다린 뒤 가능
     HS.sabReady = t + sabCooldownMs();
     HS.doorStart = t + sabCooldownMs();
+    HS.sabNeed = Math.min(SAB_NEED_FAKE, taskN);
+    mem.fake = {};
     save();
     changed();
     return null;

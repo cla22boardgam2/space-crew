@@ -437,8 +437,14 @@
 
   /* ---------- 미션 목록 ---------- */
   function myDone(sid) {
-    if (fakeTasks()) return !!fakeDone[sid];
+    if (fakeTasks()) return !!(fakeDone[sid] || (SEC && SEC.fdone && SEC.fdone[sid]));
     return !!(SEC && SEC.done && SEC.done[sid]);
+  }
+  // 배신자: 방해 공작을 쓰려면 앞으로 해야 할 가짜 미션 수
+  function sabNeedLeft() {
+    if (!isImp() || !S) return 0;
+    const done = (SEC.tasks || []).filter(sid => myDone(sid)).length;
+    return Math.max(0, (S.sabNeed || 0) - done);
   }
   let nearStation = null;
   function renderTaskList() {
@@ -454,7 +460,8 @@
       ul.appendChild(el('li', '', '미션 목록을 볼 수 없어요'));
       $('tbar').style.width = '0%';
     } else {
-      $('tl-title').textContent = fakeTasks() ? '🎭 가짜 미션 (하는 척만!)' : '내 미션';
+      const need = sabNeedLeft();
+      $('tl-title').textContent = fakeTasks() ? (need > 0 ? '🎭 가짜 미션 · ' + need + '개 더 하면 방해 공작 가능' : '🎭 가짜 미션 (하는 척만!)') : '내 미션';
       (SEC.tasks || []).forEach(sid => {
         const s = stationById(sid);
         if (!s) return;
@@ -493,7 +500,7 @@
     if (!s) return;
     const fake = fakeTasks();
     Tasks.open(s.type, s.name, () => {
-      if (fake) { fakeDone[s.id] = true; renderTaskList(); }
+      if (fake) { fakeDone[s.id] = true; renderTaskList(); act('fakeTask', { station: s.id }); }
       else act('task', { station: s.id });
     }, { fake });
     stopJoy();
@@ -630,12 +637,13 @@
     if (panel === 'sab') {
       body.innerHTML = '';
       const ready = Math.ceil(((S.sabReady || 0) - t) / 1000);
-      body.appendChild(el('p', 'hint', S.sab ? '지금 방해 공작이 진행 중이에요.' : (ready > 0 ? '다음 방해 공작까지 ' + ready + '초' : '하나를 골라 방해하세요!')));
+      const needLeft = sabNeedLeft();
+      body.appendChild(el('p', 'hint', needLeft > 0 ? '🔒 가짜 미션을 ' + needLeft + '개 더 해야 방해 공작과 문 잠그기를 쓸 수 있어요.' : S.sab ? '지금 방해 공작이 진행 중이에요.' : (ready > 0 ? '다음 방해 공작까지 ' + ready + '초' : '하나를 골라 방해하세요!')));
       const g = el('div', 'sab-grid');
       Object.keys(SABOTAGE).forEach(k => {
         const info = SABOTAGE[k];
         const b = el('button', 'btn', info.icon + ' ' + info.name + '<small>' + (info.critical ? '⏱ ' + SAB_CRITICAL_SEC + '초 안에 못 고치면 배신자 승리' : '크루원을 불편하게 해요') + '</small>');
-        b.disabled = !!S.sab || ready > 0;
+        b.disabled = !!S.sab || ready > 0 || needLeft > 0;
         b.onclick = () => { act('sabotage', { kind: k }); closePanel(); };
         g.appendChild(b);
       });
@@ -645,7 +653,7 @@
       MAP.labels.forEach(r => {
         const left = Math.ceil((Math.max(((S.doorReady || {})[r.id]) || 0, S.doorStart || 0) - t) / 1000);
         const b = el('button', 'btn', '🚪 ' + r.name + (left > 0 ? ' (' + left + ')' : ''));
-        b.disabled = left > 0;
+        b.disabled = left > 0 || needLeft > 0;
         b.onclick = () => { act('sabotage', { kind: 'doors', room: r.id }); };
         dg.appendChild(b);
       });
@@ -684,7 +692,7 @@
       g.drawImage(mapCv, sx * MAP_RES, sy * MAP_RES, vw * MAP_RES, vh * MAP_RES, 0, 0, 480, 320);
       g.setTransform(k, 0, 0, k, -sx * k, -sy * k);
       drawDoors(g, closed);
-      if (S.bodies) for (const id in S.bodies) drawBody(g, S.bodies[id].x, S.bodies[id].y, hexOf(id));
+      if (S.bodies) for (const id in S.bodies) drawBody(g, S.bodies[id].x, S.bodies[id].y, hexOf(id), S.bodies[id].bomb);
       const list = [];
       for (const id in others) {
         const o = others[id];
@@ -788,7 +796,7 @@
     }
     if (alive && S.bodies) {
       let best = GAME.REPORT_RANGE;
-      for (const id in S.bodies) { const d = dist(me, S.bodies[id]); if (d < best && lineOfSight(me, S.bodies[id], closed)) { best = d; near.body = id; } }
+      for (const id in S.bodies) { if (S.bodies[id].bomb) continue; const d = dist(me, S.bodies[id]); if (d < best && lineOfSight(me, S.bodies[id], closed)) { best = d; near.body = id; } }
     }
     if (alive && isImp() && !venting) {
       let best = GAME.KILL_RANGE;
@@ -824,8 +832,9 @@
       $('btn-kill').disabled = !alive || left > 0 || !near.target;
       $('btn-kill').classList.toggle('hidden', !alive || !!(myJob() && myJob().noKill));
       const sl = Math.ceil(((S.sabReady || 0) - t) / 1000);
-      $('sab-cd').classList.toggle('hidden', !(sl > 0) || !!S.sab);
-      setText('sab-cd', sl > 0 ? sl : '');
+      const nl = sabNeedLeft();
+      $('sab-cd').classList.toggle('hidden', !(nl > 0 || sl > 0) || !!S.sab);
+      setText('sab-cd', nl > 0 ? '🔒' : sl > 0 ? sl : '');
     }
     if (alive && canVent()) {
       $('btn-vent').classList.toggle('hidden', !!venting);
@@ -1515,7 +1524,7 @@
       for (const id in S.bodies) {
         const b = S.bodies[id];
         if (!visible(b)) continue;
-        drawBody(ctx, b.x, b.y, hexOf(id));
+        drawBody(ctx, b.x, b.y, hexOf(id), b.bomb);
       }
     }
     // 캐릭터들 (y 순서대로)
