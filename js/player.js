@@ -57,7 +57,13 @@
   /* ---------- 방장(방을 만든 학생) ---------- */
   let META = {}, engine = null, enginePending = false, transferTimer = null;
   const iAmOwner = () => META.owner === pid;
-  const ownerGone = () => { const o = META.owner; return !o || !P[o] || P[o].online === false; };
+  let beatAt = 0;
+  const ownerGone = () => {
+    const o = META.owner;
+    if (!o || !P[o] || P[o].online === false) return true;
+    return o !== pid && beatAt > 0 && Net.now() - beatAt > 8000;
+  };
+  setInterval(() => { if (joined && META.ownerType === 'student') syncOwner(); }, 2000);
   async function syncOwner() {
     if (!joined) return;
     if (engine && !engine.alive) engine = null;
@@ -74,7 +80,8 @@
       transferTimer = setTimeout(() => {
         transferTimer = null;
         if (!joined || !ownerGone()) return;
-        const next = orderedIds(P).find(id => P[id].online !== false);
+        // 잠든 방장은 '접속 중'으로 남아 있을 수 있어서 후보에서 뺀다
+        const next = orderedIds(P).find(id => P[id].online !== false && id !== META.owner);
         if (next === pid) Net.update(base + '/meta', { owner: pid });
       }, 3000);
     }
@@ -191,6 +198,14 @@
   });
 
   function subscribe() {
+    beatAt = 0;
+    unsubs.push(Net.on(base + '/beat', v => { beatAt = v || 1; }));
+    // 와이파이가 잠깐 끊겼다 이어지면 다시 '접속 중'으로 표시 (안 하면 계속 '끊김'으로 남아 투표·시작 인원에서 빠짐)
+    unsubs.push(Net.onConnected(c => {
+      if (!c || !joined) return;
+      Net.onDisconnectSet(base + '/players/' + pid + '/online', false);
+      Net.update(base + '/players/' + pid, { online: true });
+    }));
     unsubs.push(Net.on(base + '/players', v => {
       P = v || {};
       if (joined && !P[pid]) { leave('방장이 방에서 내보냈어요.'); return; }
@@ -1077,7 +1092,7 @@
     const data = { x: Math.round(me.x), y: Math.round(me.y), f: me.f, m: me.moving ? 1 : 0 };
     if (venting) data.v = venting;
     const s = JSON.stringify(data);
-    if (!force && (t - lastSend < 100 || (s === lastSent && t - lastSend < 2000))) return;
+    if (!force && (t - lastSend < 150 || (s === lastSent && t - lastSend < 2000))) return;
     lastSend = t; lastSent = s;
     Net.set(base + '/pos/' + pid, data);
   }

@@ -91,6 +91,7 @@
     return {
       mode: 'local',
       ready,
+      onConnected: (cb) => { cb(true); return () => { }; },
       now: () => Date.now(),
       set: (p, v) => send({ k: 'set', p, v: clone(v) }),
       update: (p, v) => send({ k: 'update', p, v: clone(v) }),
@@ -139,6 +140,8 @@
     return {
       mode: 'firebase',
       ready: Promise.resolve(),
+      // 와이파이가 끊겼다 다시 이어지면 true 가 다시 온다
+      onConnected: (cb) => { const r = db.ref('.info/connected'); const h = s => cb(!!s.val()); r.on('value', h); return () => r.off('value', h); },
       now: () => Date.now() + offset,
       set: (p, v) => ref(p).set(clone(v)),
       update: (p, v) => ref(p).update(clone(v)),

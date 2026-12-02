@@ -90,7 +90,9 @@ async function createEngine(base, myId, onChange) {
     }
     changed();
   }));
-  unsubs.push(Net.on(base + '/pos', v => { POS = v || {}; }));
+  unsubs.push(Net.onChildren(base + '/pos', {
+    added: (id, p) => { POS[id] = p; }, changed: (id, p) => { POS[id] = p; }, removed: id => { delete POS[id]; },
+  }));
   unsubs.push(Net.on(base + '/settings', v => { SET = Object.assign({}, DEFAULT_SETTINGS, v || {}); changed(); }));
   // 다른 사람이 방장이 되면 이 엔진은 멈춘다
   unsubs.push(Net.on(base + '/meta/owner', v => { if (v && v !== myId) destroy(); }));
@@ -100,6 +102,7 @@ async function createEngine(base, myId, onChange) {
     if (!alive) return;
     Net.remove(base + '/actions/' + key);
     if (!a || !a.pid) return;
+    if (a.t && now() - a.t > 10000) return;
     try { handle(a); } catch (e) { console.error(e); }
     changed();
   }));
@@ -555,10 +558,14 @@ async function createEngine(base, myId, onChange) {
     }
   }, 250);
 
+  const beat = () => { if (alive) Net.set(base + '/beat', now()); };
+  beat();
+  const beatTimer = setInterval(beat, 2000);
   function destroy() {
     if (!alive) return;
     alive = false;
     clearInterval(timer);
+    clearInterval(beatTimer);
     unsubs.forEach(f => f());
   }
 
