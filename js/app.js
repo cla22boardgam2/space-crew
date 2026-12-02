@@ -4365,6 +4365,45 @@ async function createEngine(base, myId, onChange) {
   });
   // 방에 있는 동안 "최근에 하던 방" 시각을 남겨 둔다
   setInterval(() => { if (joined) LS.set('sc_at', String(Date.now())); }, 30000);
+
+  // 진단 표시: 주소 끝에 ?diag 를 붙이면 왼쪽 위에 연결 방식·입력 지연·멈춤 시간을 보여 준다 (렉 원인 찾기용)
+  if (new URLSearchParams(location.search).has('diag')) {
+    const box = el('div');
+    box.style.cssText = 'position:fixed;left:6px;top:6px;z-index:999;background:#000c;color:#0f0;font:13px/1.45 monospace;padding:6px 9px;border-radius:8px;pointer-events:none;white-space:pre';
+    document.body.appendChild(box);
+    // 입력 지연은 크롬이 직접 재 주는 값(키를 누른 순간 ~ 화면에 그려진 순간)을 쓴다. 16ms 넘는 것만 기록됨
+    const lags = [];
+    let keys = 0;
+    document.addEventListener('keydown', () => keys++, true);
+    document.addEventListener('input', () => keys++, true);
+    try {
+      new PerformanceObserver(l => l.getEntries().forEach(e => {
+        if (!/key|input|composition|pointer|click|touch/.test(e.name)) return;
+        lags.push(e.duration); if (lags.length > 40) lags.shift();
+      })).observe({ type: 'event', durationThreshold: 16, buffered: true });
+    } catch (e) { }
+    let stall = 0, stallMax = 0, prev = performance.now(), conn = '?', connDrops = 0, wasConn = null;
+    setInterval(() => { const n = performance.now(); stall = Math.max(stall, n - prev - 100); prev = n; }, 100);
+    if (Net.onConnected) Net.onConnected(c => { conn = c ? '연결됨' : '끊김'; if (wasConn && !c) connDrops++; wasConn = c; });
+    const t0 = performance.now();
+    setInterval(() => {
+      const res = performance.getEntriesByType('resource');
+      const lp = res.filter(r => /firebasedatabase|firebaseio/.test(r.name) && /\.lp/.test(r.name)).length;
+      let wsFail = null; try { wsFail = localStorage.getItem('firebase:previous_websocket_failure'); } catch (e) { }
+      const avg = lags.length ? Math.round(lags.reduce((a, b) => a + b, 0) / lags.length) : '-';
+      const max = lags.length ? Math.round(Math.max(...lags)) : '-';
+      stallMax = Math.max(stallMax, stall);
+      const mem = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) + 'MB' : '?';
+      box.textContent =
+        '버전 ' + window.APP_VERSION + ' · ' + Math.round((performance.now() - t0) / 1000) + '초\n' +
+        '서버: ' + conn + ' (끊긴 횟수 ' + connDrops + ')\n' +
+        '연결 방식: ' + (lp > 0 ? '⚠ 느린 방식(long-polling) ' + lp + '번' : '빠른 방식(websocket)') + (wsFail ? ' · 전에 websocket 실패 기록 있음' : '') + '\n' +
+        '입력 지연: ' + (lags.length ? '느린 입력 ' + lags.length + '번 · 평균 ' + avg + 'ms · 최대 ' + max + 'ms' : (keys ? '모두 16ms 안 (빠름)' : '(글자를 쳐 보세요)')) + '\n' +
+        '멈춤: 지금 ' + Math.round(stall) + 'ms · 최대 ' + Math.round(stallMax) + 'ms\n' +
+        '메모리 ' + mem + ' · 화면 요소 ' + document.getElementsByTagName('*').length + '개';
+      stall = 0;
+    }, 1000);
+  }
 })();
 
 ;
