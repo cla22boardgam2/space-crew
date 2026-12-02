@@ -130,7 +130,7 @@
         if (state.phase && state.phase !== 'lobby') { err.textContent = '이미 게임이 시작됐어요. 다음 판을 기다려 주세요.'; return; }
         if (Object.keys(players).length >= settings.maxPlayers) { err.textContent = '방이 가득 찼어요. (최대 ' + settings.maxPlayers + '명)'; return; }
       }
-      LS.set('sc_name', name); LS.set('sc_code', c);
+      LS.set('sc_name', name); LS.set('sc_code', c); LS.set('sc_at', String(Date.now()));
       code = c; base = 'rooms/' + c;
       const data = { name, joinedAt: existing ? existing.joinedAt : Net.now(), online: true };
       if (!existing && LS.get('sc_hat')) data.hat = LS.get('sc_hat');
@@ -167,6 +167,7 @@
       if (next) Net.update(base + '/meta', { owner: next });
     }
     if (base) { Net.remove(base + '/players/' + pid); Net.remove(base + '/pos/' + pid); }
+    LS.set('sc_at', '0');
     leave();
   }
   $('btn-leave').onclick = leaveRoom;
@@ -1163,6 +1164,20 @@
   // 맵은 맵이 바뀔 때만 한 번 그려 두고 재사용
   const mapCv = document.createElement('canvas');
   let drawnMap = null;
+  // 크롬은 화면이 꺼지거나 다른 앱에 다녀오면 미리 그려 둔 그림을 지울 때가 있다(그러면 맵이 까맣게 보임).
+  // 돌아왔을 때와 그림이 지워졌다고 알려 줄 때 다시 그린다.
+  function redrawAll() {
+    SPRITES.clear(); LABELS.clear(); visCache = null;
+    resize();
+    if (drawnMap && MAP) drawStaticMap();
+    previewFor = null;
+    if (joined) renderLobby();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(redrawAll, 300); });
+  window.addEventListener('pageshow', e => { if (e.persisted) redrawAll(); });
+  mapCv.addEventListener('contextrestored', () => { if (drawnMap) drawStaticMap(); });
+  cv.addEventListener('contextrestored', () => redrawAll());
+  function lostCtx(c) { try { const g = c.getContext('2d'); return !g || (g.isContextLost && g.isContextLost()); } catch (e) { return true; } }
   function drawStaticMap() {
     drawnMap = MAP_ID;
     mapCv.width = Math.ceil(MAP.w * MAP_RES); mapCv.height = Math.ceil(MAP.h * MAP_RES);
@@ -1656,13 +1671,24 @@
   let last = performance.now(), hudTimer = 0;
   // 성능 측정: 한 장면 그리는 시간(ms)의 평균
   const PERF = { render: 0, n: 0 };
+  let lostCheck = 0;
   function loop(t) {
     const dt = Math.min(0.1, (t - last) / 1000);
     last = t;
+    try { frame(t, dt); loopErr = 0; } catch (e) {
+      console.error(e);
+      if (++loopErr === 30) showCrash(e);
+    }
+    requestAnimationFrame(loop);
+  }
+  let loopErr = 0;
+  function frame(t, dt) {
     if (joined && S) {
       update(dt);
       if (!$('game').classList.contains('hidden')) {
         const t0 = performance.now();
+        if (++lostCheck % 120 === 0 && drawnMap && lostCtx(mapCv)) drawnMap = null;
+        if (!drawnMap && MAP) drawStaticMap();
         render(t);
         const ms = performance.now() - t0;
         PERF.render = PERF.n ? PERF.render * 0.9 + ms * 0.1 : ms; PERF.n++;
@@ -1673,7 +1699,16 @@
       hudTimer += dt;
       if (hudTimer > 0.1) { hudTimer = 0; updateNear(); updateMeetingTimer(); }
     }
-    requestAnimationFrame(loop);
+  }
+  // 고칠 수 없는 오류가 계속되면 까만 화면 대신 안내와 [다시 시작] 버튼
+  function showCrash(e) {
+    if ($('ov-crash')) return;
+    const o = el('div', 'overlay');
+    o.id = 'ov-crash';
+    o.innerHTML = '<div class="card" style="text-align:center"><p class="mid" style="color:var(--text)">화면에 문제가 생겼어요 😢<br>아래 버튼을 눌러 다시 시작해 주세요.</p>' +
+      '<button class="btn" id="btn-crash">🔄 다시 시작</button><p style="opacity:.5;font-size:12px;margin-top:8px">' + String(e && e.message || e).replace(/</g, '&lt;').slice(0, 120) + '</p></div>';
+    document.body.appendChild(o);
+    $('btn-crash').onclick = () => location.reload();
   }
   resize();
   requestAnimationFrame(loop);
@@ -1685,10 +1720,17 @@
   startUpdateCheck();
 
   // 새로고침했을 때 같은 방으로 자동 재접속
+  // 오래전에 하던 방(어제 수업 등)으로 갑자기 들어가지 않도록, 20분 안에 하던 방일 때만 다시 들어간다
   Net.ready.then(async () => {
     const c = LS.get('sc_code');
     if (!c || !LS.get('sc_name')) return;
-    const pl = await Net.get('rooms/' + c + '/players/' + pid);
-    if (pl) join();
+    if (Date.now() - Number(LS.get('sc_at') || 0) > 20 * 60 * 1000) return;
+    $('join-err').textContent = '하던 방(' + c + ')으로 다시 들어가는 중...';
+    try {
+      const [pl, meta] = await Promise.all([Net.get('rooms/' + c + '/players/' + pid), Net.get('rooms/' + c + '/meta')]);
+      if (pl && meta && !meta.closed && !joined) join(); else $('join-err').textContent = '';
+    } catch (e) { $('join-err').textContent = ''; }
   });
+  // 방에 있는 동안 "최근에 하던 방" 시각을 남겨 둔다
+  setInterval(() => { if (joined) LS.set('sc_at', String(Date.now())); }, 30000);
 })();
