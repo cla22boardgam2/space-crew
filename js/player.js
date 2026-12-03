@@ -166,6 +166,7 @@
     Tasks.close(); closePanel();
     ['ov-role', 'ov-dead', 'ov-meeting', 'ov-eject', 'ov-end'].forEach(o => overlay(o, false));
     closeMinimap();
+    $('bomb-alert').classList.add('hidden');   // 게임 화면 밖에 있는 알림이라 따로 치운다
     show('screen-join');
     if (msg) message(msg);
   }
@@ -736,7 +737,11 @@
   let bombSnd = null;
   function bombSound(bomb, t) {
     if (bomb) {
-      if (!bombSnd || bombSnd.until !== bomb.until) { bombSnd = { until: bomb.until, next: t + 600 }; Sound.alarm(); }
+      if (!bombSnd || bombSnd.until !== bomb.until) {
+        bombSnd = { until: bomb.until, next: t + 600 };
+        Sound.alarm();
+        toast('💣 나에게 폭탄이 붙었어요! ' + Math.max(1, Math.ceil((bomb.until - t) / 1000)) + '초 안에 다른 사람 가까이 가서 [넘기기]를 누르세요!');
+      }
       const left = bomb.until - t;
       if (t >= bombSnd.next && left > 0) {
         const urgent = left <= 3000;

@@ -247,7 +247,6 @@ async function createEngine(base, myId, onChange) {
       b.passReady = now() + BOMB_PASS_SEC * 1000;
       secret(id, { bomb: null });
       secret(t, { bomb: { until: b.at, passReady: b.passReady } });
-      note(t, '💣 누군가 나에게 폭탄을 넘겼어요! 빨리 다른 사람에게 넘기세요!');
       saveMem();
     } else if (a.type === 'report') {
       if (HS.phase !== 'playing' || !isAlive(id) || !HS.bodies || !HS.bodies[a.body] || HS.bodies[a.body].bomb) return;

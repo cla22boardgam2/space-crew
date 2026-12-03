@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#070b18">
 <meta name="mobile-web-app-capable" content="yes">
 <title>우주탐사선</title>
-<link rel="stylesheet" href="css/style.css?v=202612021033">
+<link rel="stylesheet" href="css/style.css?v=202612030933">
 </head>
 <body>
 
@@ -67,7 +67,6 @@
   </div>
   <div class="hud hidden" id="ghost-banner">👻 유령이 되었어요 · 미션은 계속할 수 있어요</div>
   <div class="hud hidden" id="sab-alert"></div>
-  <div class="hud hidden" id="bomb-alert"></div>
   <div class="hud hidden" id="event-alert"></div>
   <div id="stair-fade" class="hidden"></div>
   <div class="hud hidden" id="vent-ui"><div class="vent-title">🕳 환풍구 안에 숨어 있어요</div><div id="vent-links"></div></div>
@@ -126,12 +125,14 @@
 <div id="ov-msg" class="overlay hidden"><div class="card" style="text-align:center"><p class="mid" id="msg-text" style="color:var(--text)"></p><button class="btn" id="msg-ok">확인</button></div></div>
 
 <div id="toast" class="hidden"></div>
+<!-- 폭탄 알림: 미션 창 위에도 보이도록 게임 화면 밖에 둔다 -->
+<div class="hidden" id="bomb-alert"></div>
 <div id="rotate"><div class="ic">📱↻</div><p>태블릿을 <b>가로로</b> 돌려 주세요</p></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script>window.APP_VERSION = '202612021033';</script>
+<script>window.APP_VERSION = '202612030933';</script>
 <!-- 게임 코드는 js 폴더의 여러 파일을 tools/bump.js 가 js/app.js 하나로 묶은 것 -->
-<script src="js/app.js?v=202612021033"></script>
+<script src="js/app.js?v=202612030933"></script>
 </body>
 </html>
