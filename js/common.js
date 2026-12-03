@@ -90,11 +90,37 @@ function sabRooms(kind) {
   return names.join(' · ');
 }
 // 맵 이벤트
+// 문구·그림·색은 맵의 evSkin 으로 바꿀 수 있다 ({room} 방 이름, {sec} 남은 초)
 const MAP_EVENTS = {
-  meteor: { name: '운석 경보', icon: '☄️', warnSec: 6, lockSec: 8, stunSec: 3 },
-  current: { name: '해류', icon: '🌊', sec: 15, push: 170 },
-  blizzard: { name: '눈보라', icon: '🌨', sec: 12, vision: 0.55 },
+  meteor: {
+    name: '운석 경보', icon: '☄️', warnSec: 6, lockSec: 8,
+    warn: '☄️ 운석 경보! {room}에 {sec}초 뒤 운석이 떨어져요! 방에 있으면 탈락하니 빨리 나가세요!',
+    lock: '💥 {room} 출입 통제 중 ({sec}초)',
+    kill: '☄️ 운석에 맞아 탈락했어요!',
+    fall: '☄️', hit: '💥', warnRgb: '255,60,40', hitRgb: '255,140,40',
+  },
+  current: {
+    name: '해류', icon: '🌊', sec: 15, push: 170,
+    text: '🌊 해류 발생! 화살표가 있는 통로에서 몸이 떠밀려요 ({sec}초)',
+    rgb: '80,200,255', arrow: '160,230,255',
+  },
+  blizzard: {
+    name: '눈보라', icon: '🌨', sec: 12, vision: 0.55,
+    text: '🌨 눈보라! 앞이 잘 안 보여요 ({sec}초)',
+    veil: '230,240,255', flake: '255,255,255', streak: false,
+  },
 };
+function evInfo(kind) { return Object.assign({}, MAP_EVENTS[kind], (typeof MAP !== 'undefined' && MAP && MAP.evSkin) || {}); }
+function evText(tpl, room, sec) { return String(tpl).replace('{room}', room || '').replace('{sec}', sec); }
+// 맵 바닥 장식(용암 호수·강물 등): 걸을 수 없는 배경 위에 그린다
+function paintDecor(g, m) {
+  (m.decor || []).forEach(d => {
+    g.save();
+    if (d.pts) { corridorPath(g, d); g.strokeStyle = d.color; g.lineWidth = d.w; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke(); }
+    else { shapePath(g, d, 0); g.fillStyle = d.color; g.fill(); }
+    g.restore();
+  });
+}
 const EVENT_GAP_SEC = [40, 70];   // 이벤트 사이 간격(초): 이 범위에서 무작위
 const SAB_CRITICAL_SEC = 45;
 const SAB_COOLDOWN_SEC = 30;

@@ -178,10 +178,19 @@ async function createEngine(base, myId, onChange) {
       return;
     }
     if (ev.kind === 'meteor' && !ev.hit && t >= ev.hitAt) {
-      // 운석 충돌: 그 방의 문을 잠근다
+      // 운석 충돌: 그 방에 남아 있던 사람은 탈락(환풍구 속은 안전), 그 방의 문을 잠근다
       ev.hit = true;
       HS.doors = HS.doors || {};
       HS.doors[ev.room] = Math.max(HS.doors[ev.room] || 0, ev.until);
+      const killMsg = evInfo('meteor').kill;
+      Object.keys(HS.alive || {}).forEach(id => {
+        if (!isAlive(id) || HS.phase !== 'playing') return;
+        const p = POS[id];
+        if (!p || p.v) return;
+        const r = roomAt(p.x, p.y);
+        if (r && r.id === ev.room) { note(id, killMsg); killPlayer(id, null, { force: true, bomb: true }); }
+      });
+      if (HS.phase !== 'playing') return;
       save();
     }
     if (t >= ev.until) { HS.event = null; mem.nextEvent = t + gap(); saveMem(); save(); }

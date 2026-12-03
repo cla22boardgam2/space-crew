@@ -346,7 +346,348 @@ MAPS.ice = {
   ],
 };
 
-const MAP_IDS = ['ship', 'sea', 'ice'];
+/* 4. 화산 탐사기지: 가운데 용암 호수 위로 십자 다리가 놓인 기지 */
+MAPS.volcano = {
+  id: 'volcano', name: '화산 탐사기지', icon: '🌋', event: 'meteor', bg: '#140805', dots: '255,140,60',
+  wall: '#a0705a', wallIn: '#4a2c22', floor: '#2e211d',
+  w: 2600, h: 2600, floorY: 1900,
+  evSkin: {
+    name: '화산 분출', icon: '🌋',
+    warn: '🌋 화산 분출! {room}에 {sec}초 뒤 용암이 흘러들어요! 방에 있으면 탈락하니 빨리 나가세요!',
+    lock: '🔥 {room} 용암 때문에 출입 통제 중 ({sec}초)',
+    kill: '🌋 용암에 휩쓸려 탈락했어요!',
+    fall: '🪨', hit: '🔥', warnRgb: '255,90,0', hitRgb: '255,50,0',
+  },
+  decor: [
+    Object.assign(E(1300, 1050, 380, 310), { color: 'rgba(255,80,0,.18)' }),
+    Object.assign(E(1300, 1050, 330, 260), { color: '#b33a0a' }),
+    Object.assign(E(1300, 1050, 250, 190), { color: '#e8590c' }),
+    Object.assign(E(1250, 1000, 120, 80), { color: '#ffa94d' }),
+    Object.assign(C(780, 1250, 70), { color: '#b33a0a' }),
+    Object.assign(C(1850, 620, 60), { color: '#b33a0a' }),
+  ],
+  rooms: [].concat(
+    ROOM('hall', '지휘 본부', '#3a2a26', [C(1300, 330, 230)]),
+    ROOM('drill', '시추실', '#3d3024', [R(150, 200, 400, 300, 60)]),
+    ROOM('lab', '암석 연구실', '#2e2a3a', [C(330, 900, 200)]),
+    ROOM('med', '의무실', '#263a38', [R(150, 1350, 400, 280, 60)]),
+    ROOM('comms', '통신실', '#28304a', [R(2050, 200, 400, 300, 60)]),
+    ROOM('power', '지열 발전소', '#45301f', [C(2270, 900, 220)]),
+    ROOM('cool', '냉각실', '#213a44', [R(2050, 1350, 400, 280, 60)]),
+    ROOM('storage', '장비 창고', '#3a3528', [E(1300, 1650, 260, 140)]),
+    ROOM('crater', '분화구 관측소', '#3a2722', [C(700, 2250, 220)]),
+    ROOM('spa', '온천 휴게실', '#22384a', [E(1300, 2250, 240, 170)]),
+    ROOM('mine', '광물 보관소', '#33304a', [R(1750, 2100, 450, 300, 60)]),
+  ),
+  corridors: [
+    CURVE(95, [1080, 330], [800, 280], [540, 330]),               // 본부 → 시추실
+    CURVE(95, [1520, 330], [1800, 280], [2060, 330]),             // 본부 → 통신실
+    PATH(95, [[350, 490], [340, 720]]),                           // 시추실 → 연구실
+    PATH(95, [[330, 1090], [340, 1360]]),                         // 연구실 → 의무실
+    PATH(95, [[2250, 490], [2265, 690]]),                         // 통신실 → 발전소
+    PATH(95, [[2265, 1110], [2250, 1360]]),                       // 발전소 → 냉각실
+    CURVE(95, [540, 1500], [800, 1620], [1060, 1640]),            // 의무실 → 창고
+    CURVE(95, [2060, 1500], [1800, 1620], [1540, 1640]),          // 냉각실 → 창고
+    PATH(90, [[1300, 550], [1300, 1530]]),                        // 용암 위 세로 다리
+    PATH(90, [[500, 930], [2080, 930]]),                          // 용암 위 가로 다리
+    PATH(95, [[900, 2250], [1080, 2250]]),                        // 2층: 관측소 → 온천
+    PATH(95, [[1530, 2250], [1760, 2250]]),                       // 2층: 온천 → 보관소
+  ],
+  obstacles: [
+    box(300, 300, 120, 90), box(2200, 860, 140, 90), box(1240, 1610, 120, 70),
+    box(650, 2190, 100, 100), box(1800, 2140, 140, 70),
+  ],
+  stairs: [
+    { id: 'st1', x: 1170, y: 1730, to: 'st2' },
+    { id: 'st2', x: 1300, y: 2130, to: 'st1' },
+    { id: 'st3', x: 250, y: 1580, to: 'st4' },
+    { id: 'st4', x: 600, y: 2380, to: 'st3' },
+    { id: 'st5', x: 2350, y: 1580, to: 'st6' },
+    { id: 'st6', x: 2100, y: 2350, to: 'st5' },
+  ],
+  stations: [
+    { id: 'd1', room: 'drill', name: '드릴 연료 넣기', type: 'hold', x: 190, y: 250 },
+    { id: 'd2', room: 'drill', name: '드릴 전선 연결', type: 'wires', x: 200, y: 450 },
+    { id: 'l1', room: 'lab', name: '암석 샘플 기억', type: 'simon', x: 250, y: 780 },
+    { id: 'l2', room: 'lab', name: '현미경 초점 맞추기', type: 'slider', x: 220, y: 1000 },
+    { id: 'm1', room: 'med', name: '체온 조절', type: 'slider', x: 200, y: 1400 },
+    { id: 'm2', room: 'med', name: '약품 순서 정리', type: 'sequence', x: 480, y: 1580 },
+    { id: 'h1', room: 'hall', name: '탐사 자료 올리기', type: 'download', x: 1160, y: 200 },
+    { id: 'h2', room: 'hall', name: '쓰레기 비우기', type: 'hold', x: 1440, y: 460 },
+    { id: 'c1', room: 'comms', name: '통신 암호 입력', type: 'code', x: 2100, y: 250 },
+    { id: 'c2', room: 'comms', name: '위성 자료 내려받기', type: 'download', x: 2400, y: 450 },
+    { id: 'p1', room: 'power', name: '지열 전력 분배', type: 'slider', x: 2400, y: 780 },
+    { id: 'p2', room: 'power', name: '증기 밸브 순서', type: 'sequence', x: 2400, y: 1030 },
+    { id: 'p3', room: 'power', name: '화산탄 부수기', type: 'meteor', x: 2140, y: 1030 },
+    { id: 'o1', room: 'cool', name: '냉각수 필터 청소', type: 'hold', x: 2100, y: 1580 },
+    { id: 'o2', room: 'cool', name: '냉각 전선 연결', type: 'wires', x: 2400, y: 1400 },
+    { id: 's1', room: 'storage', name: '장비 번호 정리', type: 'sequence', x: 1180, y: 1560 },
+    { id: 's2', room: 'storage', name: '용암 온도 재기', type: 'slider', x: 1480, y: 1650 },
+    { id: 'u1', room: 'crater', name: '분화구 사진 찍기', type: 'download', x: 560, y: 2160 },
+    { id: 'u2', room: 'spa', name: '온천 물 데우기', type: 'hold', x: 1450, y: 2300 },
+    { id: 'u3', room: 'mine', name: '보석 패턴 기억', type: 'simon', x: 2150, y: 2150 },
+    { id: 'u4', room: 'mine', name: '광석 무게 맞추기', type: 'slider', x: 1800, y: 2350 },
+  ],
+  button: { x: 1300, y: 330 },
+  vents: [
+    { id: 'v1', room: 'drill', x: 500, y: 460, links: ['v2', 'v3'] },
+    { id: 'v2', room: 'lab', x: 430, y: 1000, links: ['v1', 'v3'] },
+    { id: 'v3', room: 'med', x: 500, y: 1400, links: ['v1', 'v2'] },
+    { id: 'v4', room: 'comms', x: 2100, y: 450, links: ['v5', 'v6'] },
+    { id: 'v5', room: 'power', x: 2270, y: 720, links: ['v4', 'v6'] },
+    { id: 'v6', room: 'cool', x: 2230, y: 1560, links: ['v4', 'v5'] },
+    { id: 'v7', room: 'hall', x: 1160, y: 460, links: ['v8'] },
+    { id: 'v8', room: 'storage', x: 1420, y: 1730, links: ['v7'] },
+  ],
+  fixes: [
+    { id: 'lights', part: 'a', room: 'power', x: 2150, y: 790, name: '전기 스위치' },
+    { id: 'comms', part: 'a', room: 'comms', x: 2250, y: 230, name: '통신 안테나' },
+    { id: 'oxygen', part: 'a', room: 'cool', x: 2250, y: 1380, name: '산소 키패드' },
+    { id: 'oxygen', part: 'b', room: 'hall', x: 1440, y: 200, name: '산소 키패드' },
+    { id: 'reactor', part: 'a', room: 'drill', x: 500, y: 250, name: '지열 손 스캐너' },
+    { id: 'reactor', part: 'b', room: 'lab', x: 430, y: 800, name: '지열 손 스캐너' },
+  ],
+  consoles: [
+    { id: 'cams', room: 'comms', x: 2400, y: 260, name: '보안 카메라' },
+    { id: 'admin', room: 'hall', x: 1160, y: 330, name: '대원 위치판' },
+    { id: 'vitals', room: 'med', x: 350, y: 1400, name: '생체 신호' },
+  ],
+  cameras: [
+    { name: '서쪽 길', x: 800, y: 295 },
+    { name: '동쪽 길', x: 1800, y: 295 },
+    { name: '용암 다리 한가운데', x: 1300, y: 930 },
+    { name: '남쪽 길', x: 800, y: 1595 },
+  ],
+};
+
+/* 5. 정글 유적 탐사대: 강이 섬을 가르고, 다리 세 개로 건너는 정글 */
+MAPS.jungle = {
+  id: 'jungle', name: '정글 유적 탐사대', icon: '🌴', event: 'current', bg: '#06140a', dots: '200,255,120', roundDots: true,
+  wall: '#6f9a5a', wallIn: '#2f4a28', floor: '#283224',
+  w: 2800, h: 2500, floorY: 1850,
+  evSkin: {
+    name: '급류', icon: '🌊',
+    text: '🌊 강물이 불어났어요! 화살표가 있는 길에서 몸이 떠밀려요 ({sec}초)',
+    rgb: '60,170,255', arrow: '200,240,255',
+  },
+  decor: [
+    Object.assign(PATH(330, [[1420, -40], [1350, 300], [1450, 600], [1360, 900], [1440, 1200], [1380, 1500], [1420, 1790]]), { color: '#0e3d5e' }),
+    Object.assign(PATH(240, [[1420, -40], [1350, 300], [1450, 600], [1360, 900], [1440, 1200], [1380, 1500], [1420, 1790]]), { color: '#1b6fa8' }),
+    Object.assign(PATH(60, [[1410, -40], [1345, 300], [1440, 600], [1355, 900], [1430, 1200], [1375, 1500], [1415, 1790]]), { color: 'rgba(140,210,255,.45)' }),
+  ],
+  rooms: [].concat(
+    ROOM('camp', '베이스캠프', '#2f3a24', [E(700, 800, 280, 220)]),
+    ROOM('tent', '의무 텐트', '#26403a', [C(350, 300, 170)]),
+    ROOM('kitchen', '야외 주방', '#3d3424', [R(800, 120, 380, 240, 60)]),
+    ROOM('store', '보급 창고', '#3a3428', [R(150, 1300, 400, 280, 60)]),
+    ROOM('radio', '무전실', '#28324a', [C(950, 1450, 170)]),
+    ROOM('lab', '식물 연구소', '#244030', [R(1750, 100, 400, 260, 60)]),
+    ROOM('falls', '폭포 발전소', '#1f3a48', [C(2450, 250, 180)]),
+    ROOM('temple', '고대 신전', '#45402a', [R(1800, 600, 500, 420, 40)]),
+    ROOM('well', '옛 우물', '#20403a', [C(2450, 1350, 170)]),
+    ROOM('ruins', '무너진 탑', '#3a3530', [E(1950, 1450, 220, 160)]),
+    ROOM('tree', '나무 위 집', '#3a3220', [C(700, 2150, 200)]),
+    ROOM('cave', '박쥐 동굴', '#2a2838', [E(1400, 2150, 230, 170)]),
+    ROOM('altar', '비밀 제단', '#402a30', [C(2100, 2150, 200)]),
+  ),
+  corridors: [
+    PATH(90, [[1170, 240], [1760, 230]]),                         // 북쪽 다리
+    PATH(90, [[970, 800], [1810, 810]]),                          // 가운데 다리
+    PATH(90, [[1110, 1450], [1740, 1450]]),                       // 남쪽 다리
+    CURVE(95, [430, 430], [500, 600], [520, 650]),                // 텐트 → 캠프
+    CURVE(95, [510, 260], [650, 200], [810, 220]),                // 텐트 → 주방
+    PATH(95, [[900, 350], [760, 610]]),                           // 주방 → 캠프
+    CURVE(95, [520, 960], [380, 1100], [350, 1310]),              // 캠프 → 창고
+    CURVE(95, [800, 1000], [900, 1150], [940, 1290]),             // 캠프 → 무전실
+    PATH(95, [[540, 1450], [790, 1450]]),                         // 창고 → 무전실
+    CURVE(95, [2140, 230], [2250, 170], [2290, 240]),             // 연구소 → 폭포
+    PATH(95, [[1950, 350], [1960, 610]]),                         // 연구소 → 신전
+    CURVE(95, [2430, 430], [2400, 520], [2280, 620]),             // 폭포 → 신전
+    PATH(95, [[2000, 1010], [1980, 1300]]),                       // 신전 → 탑
+    CURVE(95, [2290, 950], [2420, 1050], [2440, 1190]),           // 신전 → 우물
+    PATH(95, [[2160, 1450], [2290, 1400]]),                       // 탑 → 우물
+    CURVE(95, [890, 2150], [1030, 2080], [1180, 2140]),           // 2층: 나무 집 → 동굴
+    CURVE(95, [1620, 2150], [1760, 2220], [1910, 2160]),          // 2층: 동굴 → 제단
+  ],
+  obstacles: [
+    box(1900, 700, 50, 50), box(2150, 700, 50, 50), box(1900, 890, 50, 50), box(2150, 890, 50, 50),
+    box(200, 1360, 140, 80), box(1360, 2110, 80, 80), box(640, 2090, 120, 60),
+  ],
+  stairs: [
+    { id: 'st1', x: 700, y: 970, to: 'st2' },
+    { id: 'st2', x: 700, y: 2000, to: 'st1' },
+    { id: 'st3', x: 1850, y: 980, to: 'st4' },
+    { id: 'st4', x: 2100, y: 2300, to: 'st3' },
+  ],
+  stations: [
+    { id: 'h1', room: 'camp', name: '모닥불 지피기', type: 'hold', x: 480, y: 800 },
+    { id: 'h2', room: 'camp', name: '탐사 일지 올리기', type: 'download', x: 880, y: 700 },
+    { id: 't1', room: 'tent', name: '체온 조절', type: 'slider', x: 260, y: 220 },
+    { id: 't2', room: 'tent', name: '약품 순서 정리', type: 'sequence', x: 300, y: 420 },
+    { id: 'k1', room: 'kitchen', name: '과일 씻기', type: 'hold', x: 850, y: 170 },
+    { id: 'k2', room: 'kitchen', name: '요리 순서 맞추기', type: 'sequence', x: 1120, y: 300 },
+    { id: 's1', room: 'store', name: '보급품 번호 정리', type: 'sequence', x: 500, y: 1350 },
+    { id: 's2', room: 'store', name: '손전등 전선 연결', type: 'wires', x: 200, y: 1530 },
+    { id: 'r1', room: 'radio', name: '무전 암호 입력', type: 'code', x: 850, y: 1530 },
+    { id: 'r2', room: 'radio', name: '구조 신호 보내기', type: 'download', x: 1050, y: 1370 },
+    { id: 'l1', room: 'lab', name: '꽃가루 패턴 기억', type: 'simon', x: 1800, y: 150 },
+    { id: 'l2', room: 'lab', name: '현미경 초점 맞추기', type: 'slider', x: 2100, y: 150 },
+    { id: 'f1', room: 'falls', name: '물레방아 전선 연결', type: 'wires', x: 2550, y: 180 },
+    { id: 'f2', room: 'falls', name: '수문 높이 맞추기', type: 'slider', x: 2450, y: 390 },
+    { id: 'e1', room: 'temple', name: '벽화 순서 맞추기', type: 'sequence', x: 2050, y: 640 },
+    { id: 'e2', room: 'temple', name: '석판 암호 풀기', type: 'code', x: 2050, y: 990 },
+    { id: 'e3', room: 'temple', name: '굴러오는 돌 부수기', type: 'meteor', x: 2265, y: 810 },
+    { id: 'w1', room: 'well', name: '물 길어 오기', type: 'hold', x: 2530, y: 1430 },
+    { id: 'n1', room: 'ruins', name: '무너진 돌 정리', type: 'sequence', x: 1850, y: 1500 },
+    { id: 'u1', room: 'tree', name: '새 둥지 정리', type: 'hold', x: 580, y: 2230 },
+    { id: 'u2', room: 'cave', name: '보석 패턴 기억', type: 'simon', x: 1250, y: 2200 },
+    { id: 'u3', room: 'cave', name: '동굴 지도 내려받기', type: 'download', x: 1550, y: 2100 },
+    { id: 'u4', room: 'altar', name: '제단 불 켜기', type: 'wires', x: 2220, y: 2070 },
+  ],
+  button: { x: 700, y: 800 },
+  vents: [
+    { id: 'v1', room: 'tent', x: 420, y: 220, links: ['v2', 'v3'] },
+    { id: 'v2', room: 'store', x: 380, y: 1540, links: ['v1', 'v3'] },
+    { id: 'v3', room: 'radio', x: 950, y: 1580, links: ['v1', 'v2'] },
+    { id: 'v4', room: 'lab', x: 2050, y: 320, links: ['v5', 'v6'] },
+    { id: 'v5', room: 'well', x: 2380, y: 1260, links: ['v4', 'v6'] },
+    { id: 'v6', room: 'falls', x: 2350, y: 160, links: ['v4', 'v5'] },
+    { id: 'v7', room: 'camp', x: 560, y: 930, links: ['v8'] },
+    { id: 'v8', room: 'ruins', x: 2050, y: 1530, links: ['v7'] },
+  ],
+  fixes: [
+    { id: 'lights', part: 'a', room: 'falls', x: 2560, y: 320, name: '발전기 스위치' },
+    { id: 'comms', part: 'a', room: 'radio', x: 1050, y: 1530, name: '무전 안테나' },
+    { id: 'oxygen', part: 'a', room: 'well', x: 2340, y: 1400, name: '산소 키패드' },
+    { id: 'oxygen', part: 'b', room: 'kitchen', x: 1000, y: 170, name: '산소 키패드' },
+    { id: 'reactor', part: 'a', room: 'temple', x: 1840, y: 650, name: '신전 손 스캐너' },
+    { id: 'reactor', part: 'b', room: 'ruins', x: 2050, y: 1400, name: '신전 손 스캐너' },
+  ],
+  consoles: [
+    { id: 'cams', room: 'camp', x: 600, y: 670, name: '보안 카메라' },
+    { id: 'admin', room: 'camp', x: 900, y: 880, name: '대원 위치판' },
+    { id: 'vitals', room: 'tent', x: 440, y: 330, name: '생체 신호' },
+  ],
+  cameras: [
+    { name: '북쪽 다리', x: 1450, y: 235 },
+    { name: '가운데 다리', x: 1400, y: 805 },
+    { name: '남쪽 다리', x: 1420, y: 1450 },
+    { name: '신전 북쪽 길', x: 1955, y: 480 },
+  ],
+};
+
+/* 6. 달 기지: 네모난 모듈을 곧은 통로로 이은 바둑판 모양 기지 */
+MAPS.moon = {
+  id: 'moon', name: '달 기지', icon: '🌕', event: 'blizzard', bg: '#07080c', dots: '255,255,255',
+  wall: '#b8bcc8', wallIn: '#4c505e', floor: '#2b2e38',
+  w: 2600, h: 2700, floorY: 2000,
+  evSkin: {
+    name: '태양 폭풍', icon: '🌞',
+    text: '🌞 태양 폭풍! 눈이 부셔서 앞이 잘 안 보여요 ({sec}초)',
+    veil: '255,180,80', flake: '255,220,150', streak: true,
+  },
+  decor: [
+    Object.assign(C(1300, 520, 70), { color: 'rgba(150,155,170,.10)' }),
+    Object.assign(C(800, 1320, 110), { color: 'rgba(150,155,170,.10)' }),
+    Object.assign(C(1800, 1330, 90), { color: 'rgba(150,155,170,.10)' }),
+    Object.assign(C(800, 640, 60), { color: 'rgba(150,155,170,.10)' }),
+  ],
+  rooms: [].concat(
+    ROOM('dock', '착륙장', '#30343e', [C(400, 300, 200)]),
+    ROOM('comms', '통신 안테나실', '#28304a', [R(1150, 150, 300, 300, 40)]),
+    ROOM('lab', '월석 연구실', '#2e2c42', [R(2000, 150, 400, 300, 40)]),
+    ROOM('power', '태양광 발전실', '#3d3624', [R(200, 850, 400, 300, 40)]),
+    ROOM('hall', '중앙 사령부', '#2d3542', [C(1300, 1000, 250)]),
+    ROOM('garage', '월면차 차고', '#33384a', [R(2000, 850, 400, 300, 40)]),
+    ROOM('med', '의무실', '#25393c', [R(200, 1500, 400, 300, 40)]),
+    ROOM('farm', '산소 농장', '#243c2c', [E(1300, 1650, 250, 150)]),
+    ROOM('storage', '창고', '#3c3728', [R(2000, 1500, 400, 300, 40)]),
+    ROOM('crater', '크레이터 관측소', '#2a2e44', [C(700, 2350, 230)]),
+    ROOM('gym', '저중력 체육관', '#3a2e3a', [R(1150, 2200, 400, 300, 60)]),
+    ROOM('dorm', '대원 숙소', '#33304a', [R(1850, 2200, 400, 300, 60)]),
+  ),
+  corridors: [
+    PATH(95, [[590, 300], [1160, 300]]),                          // 착륙장 → 통신실
+    PATH(95, [[400, 490], [400, 860]]),                           // 착륙장 → 발전실
+    PATH(95, [[1300, 440], [1300, 760]]),                         // 통신실 → 사령부
+    PATH(95, [[2200, 440], [2200, 860]]),                         // 연구실 → 차고
+    PATH(95, [[590, 1000], [1060, 1000]]),                        // 발전실 → 사령부
+    PATH(95, [[1540, 1000], [2010, 1000]]),                       // 사령부 → 차고
+    PATH(95, [[1300, 1240], [1300, 1510]]),                       // 사령부 → 농장
+    PATH(95, [[2200, 1140], [2200, 1510]]),                       // 차고 → 창고
+    PATH(95, [[590, 1650], [1060, 1650]]),                        // 의무실 → 농장
+    PATH(95, [[1540, 1650], [2010, 1650]]),                       // 농장 → 창고
+    PATH(95, [[920, 2350], [1160, 2350]]),                        // 2층: 관측소 → 체육관
+    PATH(95, [[1540, 2350], [1860, 2350]]),                       // 2층: 체육관 → 숙소
+  ],
+  obstacles: [
+    box(340, 240, 120, 120), box(330, 940, 80, 120), box(2140, 930, 140, 80),
+    box(2100, 1560, 100, 80), box(650, 2290, 100, 100), box(1450, 2380, 80, 80),
+  ],
+  stairs: [
+    { id: 'st1', x: 1450, y: 1120, to: 'st2' },
+    { id: 'st2', x: 1350, y: 2240, to: 'st1' },
+    { id: 'st3', x: 400, y: 1650, to: 'st4' },
+    { id: 'st4', x: 600, y: 2480, to: 'st3' },
+  ],
+  stations: [
+    { id: 'd1', room: 'dock', name: '착륙선 연료 넣기', type: 'hold', x: 260, y: 200 },
+    { id: 'd2', room: 'dock', name: '착륙 신호 맞추기', type: 'slider', x: 260, y: 420 },
+    { id: 'c1', room: 'comms', name: '통신 암호 입력', type: 'code', x: 1200, y: 200 },
+    { id: 'c2', room: 'comms', name: '지구 소식 내려받기', type: 'download', x: 1400, y: 200 },
+    { id: 'l1', room: 'lab', name: '월석 패턴 기억', type: 'simon', x: 2050, y: 200 },
+    { id: 'l2', room: 'lab', name: '월석 무게 재기', type: 'slider', x: 2350, y: 200 },
+    { id: 'l3', room: 'lab', name: '연구 자료 올리기', type: 'download', x: 2350, y: 400 },
+    { id: 'p1', room: 'power', name: '태양광 패널 각도', type: 'slider', x: 520, y: 900 },
+    { id: 'p2', room: 'power', name: '배터리 패턴', type: 'simon', x: 520, y: 1100 },
+    { id: 'h1', room: 'hall', name: '쓰레기 비우기', type: 'hold', x: 1130, y: 1130 },
+    { id: 'h2', room: 'hall', name: '임무 일지 올리기', type: 'download', x: 1130, y: 870 },
+    { id: 'g1', room: 'garage', name: '월면차 바퀴 연결', type: 'wires', x: 2050, y: 900 },
+    { id: 'g2', room: 'garage', name: '월면차 충전', type: 'hold', x: 2350, y: 1100 },
+    { id: 'm1', room: 'med', name: '체온 조절', type: 'slider', x: 250, y: 1550 },
+    { id: 'm2', room: 'med', name: '약품 순서 정리', type: 'sequence', x: 550, y: 1750 },
+    { id: 'o1', room: 'farm', name: '감자 화분 물 주기', type: 'hold', x: 1150, y: 1700 },
+    { id: 'o2', room: 'farm', name: '새싹 순서 심기', type: 'sequence', x: 1450, y: 1600 },
+    { id: 's1', room: 'storage', name: '화물 번호 정리', type: 'sequence', x: 2050, y: 1750 },
+    { id: 's2', room: 'storage', name: '운석 조각 부수기', type: 'meteor', x: 2350, y: 1550 },
+    { id: 'u1', room: 'crater', name: '크레이터 사진 찍기', type: 'download', x: 820, y: 2250 },
+    { id: 'u2', room: 'gym', name: '저중력 공 순서', type: 'sequence', x: 1200, y: 2450 },
+    { id: 'u3', room: 'dorm', name: '침대 정리하기', type: 'hold', x: 1900, y: 2250 },
+    { id: 'u4', room: 'dorm', name: '산소통 전선 연결', type: 'wires', x: 2200, y: 2450 },
+  ],
+  button: { x: 1300, y: 1000 },
+  vents: [
+    { id: 'v1', room: 'dock', x: 500, y: 180, links: ['v2', 'v3'] },
+    { id: 'v2', room: 'power', x: 250, y: 1100, links: ['v1', 'v3'] },
+    { id: 'v3', room: 'med', x: 550, y: 1550, links: ['v1', 'v2'] },
+    { id: 'v4', room: 'lab', x: 2050, y: 400, links: ['v5', 'v6'] },
+    { id: 'v5', room: 'garage', x: 2050, y: 1100, links: ['v4', 'v6'] },
+    { id: 'v6', room: 'storage', x: 2200, y: 1780, links: ['v4', 'v5'] },
+    { id: 'v7', room: 'comms', x: 1200, y: 400, links: ['v8'] },
+    { id: 'v8', room: 'farm', x: 1300, y: 1760, links: ['v7'] },
+  ],
+  fixes: [
+    { id: 'lights', part: 'a', room: 'power', x: 250, y: 900, name: '전기 스위치' },
+    { id: 'comms', part: 'a', room: 'comms', x: 1400, y: 400, name: '통신 안테나' },
+    { id: 'oxygen', part: 'a', room: 'farm', x: 1450, y: 1720, name: '산소 키패드' },
+    { id: 'oxygen', part: 'b', room: 'dock', x: 520, y: 380, name: '산소 키패드' },
+    { id: 'reactor', part: 'a', room: 'garage', x: 2350, y: 900, name: '원자로 손 스캐너' },
+    { id: 'reactor', part: 'b', room: 'lab', x: 2200, y: 190, name: '원자로 손 스캐너' },
+  ],
+  consoles: [
+    { id: 'cams', room: 'storage', x: 2350, y: 1760, name: '보안 카메라' },
+    { id: 'admin', room: 'hall', x: 1470, y: 870, name: '대원 위치판' },
+    { id: 'vitals', room: 'med', x: 250, y: 1750, name: '생체 신호' },
+  ],
+  cameras: [
+    { name: '북쪽 통로', x: 880, y: 300 },
+    { name: '서쪽 통로', x: 820, y: 1000 },
+    { name: '동쪽 통로', x: 1780, y: 1000 },
+    { name: '남동쪽 통로', x: 1780, y: 1650 },
+  ],
+};
+
+const MAP_IDS = ['ship', 'sea', 'ice', 'volcano', 'jungle', 'moon'];
 
 // 복도가 방으로 들어가는 곳마다 잠글 수 있는 문을 만든다
 function computeDoors(m) {
@@ -387,6 +728,10 @@ function scaleMap(m, k) {
   m.rooms.forEach(s => { ['x', 'y', 'w', 'h', 'r', 'cx', 'cy', 'rx', 'ry'].forEach(f => { if (s[f] != null) s[f] = S(s[f]); }); });
   m.corridors.forEach(c => { c.w = S(c.w); c.pts = c.pts.map(p => [S(p[0]), S(p[1])]); });
   m.obstacles.forEach(r => { r.x = S(r.x); r.y = S(r.y); r.w = S(r.w); r.h = S(r.h); });
+  (m.decor || []).forEach(d => {
+    if (d.pts) { d.w = S(d.w); d.pts = d.pts.map(p => [S(p[0]), S(p[1])]); }
+    else ['x', 'y', 'w', 'h', 'r', 'cx', 'cy', 'rx', 'ry'].forEach(f => { if (d[f] != null) d[f] = S(d[f]); });
+  });
   [m.button].concat(m.stations, m.vents, m.fixes, m.consoles, m.cameras, m.stairs).forEach(p => { p.x = S(p.x); p.y = S(p.y); });
 }
 MAP_IDS.forEach(id => {

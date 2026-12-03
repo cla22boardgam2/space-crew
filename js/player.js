@@ -909,14 +909,11 @@
     if (!ev || t >= ev.until) { box.classList.add('hidden'); return; }
     box.classList.remove('hidden');
     const sec = n => Math.max(0, Math.ceil((n - t) / 1000));
+    const info = evInfo(ev.kind);
     if (ev.kind === 'meteor') {
-      setText('event-alert', t < ev.hitAt
-        ? '☄️ 운석 경보! ' + roomName(ev.room) + '에 ' + sec(ev.hitAt) + '초 뒤 운석이 떨어져요! 빨리 피하세요!'
-        : '💥 ' + roomName(ev.room) + ' 출입 통제 중 (' + sec(ev.until) + '초)');
-    } else if (ev.kind === 'current') {
-      setText('event-alert', '🌊 해류 발생! 화살표가 있는 통로에서 몸이 떠밀려요 (' + sec(ev.until) + '초)');
-    } else if (ev.kind === 'blizzard') {
-      setText('event-alert', '🌨 눈보라! 앞이 잘 안 보여요 (' + sec(ev.until) + '초)');
+      setText('event-alert', t < ev.hitAt ? evText(info.warn, roomName(ev.room), sec(ev.hitAt)) : evText(info.lock, roomName(ev.room), sec(ev.until)));
+    } else if (info.text) {
+      setText('event-alert', evText(info.text, '', sec(ev.until)));
     }
   }
   function renderSabAlert() {
@@ -1112,17 +1109,6 @@
     Net.set(base + '/pos/' + pid, data);
   }
   function update(dt) {
-    // 운석이 떨어지는 순간(미리 정해진 시각) 그 방에 있으면 잠깐 못 움직인다 — 각자 시계로 정확히
-    const mev = S && S.phase === 'playing' && S.event;
-    if (mev && mev.kind === 'meteor' && stunnedBy !== mev.at && Net.now() >= mev.hitAt) {
-      stunnedBy = mev.at;
-      const r = roomAt(me.x, me.y);
-      if (amAlive() && !venting && r && r.id === mev.room) {
-        stunUntil = performance.now() + MAP_EVENTS.meteor.stunSec * 1000;
-        Tasks.close(); stopJoy();
-        toast('💫 운석 충격! ' + MAP_EVENTS.meteor.stunSec + '초 동안 어질어질해요');
-      }
-    }
     let vx = joy.dx, vy = joy.dy;
     if (keys['arrowleft'] || keys['a']) vx -= 1;
     if (keys['arrowright'] || keys['d']) vx += 1;
@@ -1215,8 +1201,23 @@
   mapCv.addEventListener('contextrestored', () => { if (drawnMap) drawStaticMap(); });
   cv.addEventListener('contextrestored', () => redrawAll());
   function lostCtx(c) { try { const g = c.getContext('2d'); return !g || (g.isContextLost && g.isContextLost()); } catch (e) { return true; } }
+  // 용암·강물 같은 바닥 장식은 어둠 위에도 은은하게 보이도록 따로 작게(1/4) 그려 둔다 (걸을 수 있는 곳·벽은 비움)
+  let decorCv = null;
+  function buildDecor() {
+    decorCv = null;
+    if (!MAP.decor) return;
+    const k = 0.25, c = document.createElement('canvas');
+    c.width = Math.ceil(MAP.w * k); c.height = Math.ceil(MAP.h * k);
+    const g = c.getContext('2d');
+    g.setTransform(k, 0, 0, k, 0, 0);
+    paintDecor(g, MAP);
+    g.globalCompositeOperation = 'destination-out';
+    paintWalk(g, MAP, '#000', 20);
+    decorCv = { c, k };
+  }
   function drawStaticMap() {
     drawnMap = MAP_ID;
+    buildDecor();
     mapCv.width = Math.ceil(MAP.w * MAP_RES); mapCv.height = Math.ceil(MAP.h * MAP_RES);
     const g = mapCv.getContext('2d');
     g.setTransform(MAP_RES, 0, 0, MAP_RES, 0, 0);
@@ -1224,9 +1225,10 @@
     for (let i = 0; i < 400; i++) {
       g.fillStyle = 'rgba(' + MAP.dots + ',' + (0.2 + Math.random() * 0.6) + ')';
       const s = Math.random() < 0.85 ? 1.5 : 3;
-      if (MAP_ID === 'sea') { g.beginPath(); g.arc(Math.random() * MAP.w, Math.random() * MAP.h, s * 1.6, 0, Math.PI * 2); g.fill(); }
+      if (MAP_ID === 'sea' || MAP.roundDots) { g.beginPath(); g.arc(Math.random() * MAP.w, Math.random() * MAP.h, s * 1.6, 0, Math.PI * 2); g.fill(); }
       else g.fillRect(Math.random() * MAP.w, Math.random() * MAP.h, s, s);
     }
+    paintDecor(g, MAP);
     // 벽 바깥 빛 → 벽 → 벽 안쪽 → 복도 바닥 → 복도 가운데 줄 → 방 바닥
     paintWalk(g, MAP, 'rgba(' + MAP.dots + ',.08)', 34);
     paintWalk(g, MAP, MAP.wall, 18);
@@ -1329,6 +1331,7 @@
     const k = Math.min(c.width / m.w, c.height / m.h);
     g.setTransform(k, 0, 0, k, (c.width - m.w * k) / 2, (c.height - m.h * k) / 2);
     g.fillStyle = m.bg; g.fillRect(0, 0, m.w, m.h);
+    paintDecor(g, m);
     g.fillStyle = m.wall;
     paintWalk(g, m, m.wall, 20);
     paintWalk(g, m, m.floor, 0);
@@ -1487,12 +1490,13 @@
       });
     }
     // 맵 이벤트 표시
+    const evI = evNow ? evInfo(evNow.kind) : null;
     if (evNow && evNow.kind === 'meteor') {
       const warn = tnow < evNow.hitAt;
       MAP.rooms.forEach(r => {
         if (r.id !== evNow.room) return;
         shapePath(ctx, r, 0);
-        ctx.fillStyle = warn ? 'rgba(255,60,40,' + (0.15 + 0.2 * pulse) + ')' : 'rgba(255,140,40,.22)';
+        ctx.fillStyle = warn ? 'rgba(' + evI.warnRgb + ',' + (0.15 + 0.2 * pulse) + ')' : 'rgba(' + evI.hitRgb + ',.22)';
         ctx.fill();
       });
       const lb = MAP.labels.find(l => l.id === evNow.room);
@@ -1502,10 +1506,10 @@
           // 떨어지는 운석: 위에서 점점 내려온다
           const k = 1 - (evNow.hitAt - tnow) / (MAP_EVENTS.meteor.warnSec * 1000);
           ctx.globalAlpha = 0.9;
-          ctx.fillText('☄️', lb.x + lb.w / 2 + (1 - k) * 260, lb.y + lb.h / 2 - (1 - k) * 420);
+          ctx.fillText(evI.fall, lb.x + lb.w / 2 + (1 - k) * 260, lb.y + lb.h / 2 - (1 - k) * 420);
           ctx.globalAlpha = 1;
         } else {
-          ctx.fillText('💥', lb.x + lb.w / 2, lb.y + lb.h / 2);
+          ctx.fillText(evI.hit, lb.x + lb.w / 2, lb.y + lb.h / 2);
         }
       }
     }
@@ -1513,8 +1517,8 @@
       const c = MAP.corridors[evNow.idx];
       if (c) {
         ctx.save();
-        corridorPath(ctx, c); ctx.strokeStyle = 'rgba(80,200,255,.18)'; ctx.lineWidth = c.w; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
-        ctx.fillStyle = 'rgba(160,230,255,.75)';
+        corridorPath(ctx, c); ctx.strokeStyle = 'rgba(' + evI.rgb + ',.18)'; ctx.lineWidth = c.w; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+        ctx.fillStyle = 'rgba(' + evI.arrow + ',.75)';
         const shift = (t / 12) % 70;
         for (let i = 0; i < c.pts.length - 1; i++) {
           const ax = c.pts[i][0], ay = c.pts[i][1], bx = c.pts[i + 1][0], by = c.pts[i + 1][1];
@@ -1595,17 +1599,30 @@
       ctx.fillStyle = gr;
       ctx.fillRect(me.x - vision, me.y - vision, vision * 2, vision * 2);
       ctx.restore();
+      if (decorCv) {
+        const k = decorCv.k;
+        const x0 = Math.max(0, camX), y0 = Math.max(0, camY);
+        const x1 = Math.min(MAP.w, camX + W / zoom), y1 = Math.min(MAP.h, camY + H / zoom);
+        if (x1 > x0 && y1 > y0) {
+          ctx.globalAlpha = 0.5;
+          ctx.drawImage(decorCv.c, x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k, x0, y0, x1 - x0, y1 - y0);
+          ctx.globalAlpha = 1;
+        }
+      }
     }
     ctx.restore();
 
     // 눈보라: 화면에 눈송이
     if (evNow && evNow.kind === 'blizzard') {
-      ctx.fillStyle = 'rgba(230,240,255,.10)'; ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(255,255,255,.85)';
+      const bz = evInfo('blizzard');
+      ctx.fillStyle = 'rgba(' + bz.veil + ',' + (bz.streak ? 0.16 : 0.10) + ')'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(' + bz.flake + ',.85)';
+      ctx.strokeStyle = 'rgba(' + bz.flake + ',.55)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
       for (let i = 0; i < SNOW.length; i++) {
         const f = SNOW[i];
         const x = ((f.x * W + t * f.vx) % W + W) % W, y = ((f.y * H + t * f.vy) % H + H) % H;
-        ctx.beginPath(); ctx.arc(x, y, f.r, 0, Math.PI * 2); ctx.fill();
+        if (bz.streak) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - f.vx * 160, y - f.vy * 160); ctx.stroke(); }
+        else { ctx.beginPath(); ctx.arc(x, y, f.r, 0, Math.PI * 2); ctx.fill(); }
       }
     }
     // 추적자: 추적 중인 사람 방향
@@ -1657,6 +1674,7 @@
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, c.width, c.height);
     g.setTransform(sc * d, 0, 0, sc * d, 0, 0);
+    if (MAP.decor) { g.globalAlpha = 0.6; paintDecor(g, MAP); g.globalAlpha = 1; }
     paintWalk(g, MAP, 'rgba(150,180,230,.55)', 10);
     paintWalk(g, MAP, 'rgba(30,45,80,.72)', 0);
     g.fillStyle = 'rgba(0,0,0,.35)';
@@ -1689,7 +1707,8 @@
     // 운석 경보 구역
     const mev = S && S.event;
     if (mev && mev.kind === 'meteor' && Net.now() < mev.until) {
-      MAP.rooms.forEach(r => { if (r.id === mev.room) { shapePath(g, r, 0); g.fillStyle = 'rgba(255,80,40,.55)'; g.fill(); } });
+      const mi = evInfo('meteor');
+      MAP.rooms.forEach(r => { if (r.id === mev.room) { shapePath(g, r, 0); g.fillStyle = 'rgba(' + mi.warnRgb + ',.55)'; g.fill(); } });
     }
     // 추적자: 추적 중인 사람
     const tr = SEC && SEC.track;
