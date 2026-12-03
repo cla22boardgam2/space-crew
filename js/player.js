@@ -14,7 +14,7 @@
   let pid = LS.get(PID_KEY);
   if (!pid) { pid = 'p' + Math.random().toString(36).slice(2, 10); LS.set(PID_KEY, pid); }
 
-  $('mode').textContent = Net.mode === 'firebase' ? '● 온라인' : '● 로컬 테스트 모드';
+  $('mode').textContent = Net.mode === 'firebase' ? (window.CLASS_DB ? '● 온라인 · 우리 반 서버 (' + window.CLASS_DB.split('.')[0].replace(/-default-rtdb$/, '') + ')' : '● 온라인') : '● 로컬 테스트 모드';
   if (Net.mode === 'firebase') $('mode').classList.add('online');
   $('in-name').value = LS.get('sc_name') || '';
   $('in-code').value = LS.get('sc_code') || '';

@@ -7,9 +7,10 @@
     set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { } },
   };
 
-  $('mode').textContent = Net.mode === 'firebase' ? '● 온라인 모드 (Firebase)' : '● 로컬 테스트 모드 (이 컴퓨터의 탭끼리만 연결)';
+  $('mode').textContent = Net.mode === 'firebase' ? (window.CLASS_DB ? '● 온라인 · 우리 반 서버 (' + window.CLASS_DB.split('.')[0].replace(/-default-rtdb$/, '') + ')' : '● 온라인 모드 (Firebase)') : '● 로컬 테스트 모드 (이 컴퓨터의 탭끼리만 연결)';
   if (Net.mode === 'firebase') $('mode').classList.add('online');
-  $('join-url').textContent = location.href.replace(/host\.html.*$/, '').replace(/^https?:\/\//, '');
+  // 우리 반 서버를 쓰면 학생 주소에도 ?db= 를 붙여 보여 준다
+  $('join-url').textContent = location.href.replace(/host\.html.*$/, '').replace(/^https?:\/\//, '') + (window.CLASS_DB ? '?db=' + window.CLASS_DB : '');
 
   await Net.ready;
 

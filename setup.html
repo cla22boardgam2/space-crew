@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리 반 서버 만들기 · 우주탐사선</title>
+<style>
+  :root { --bg: #070b18; --panel: #121a2f; --panel2: #1a2440; --line: #2c3a5e; --text: #eef2ff; --muted: #9aa6c7; --accent: #4fc3f7; --good: #66bb6a; --bad: #ef5350; --warn: #ffca28; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif; line-height: 1.65; }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 16px 60px; }
+  h1 { font-size: 28px; margin: 0 0 6px; }
+  .lead { color: var(--muted); margin: 0 0 24px; }
+  .step { background: var(--panel); border: 2px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-bottom: 16px; }
+  .step h2 { font-size: 19px; margin: 0 0 8px; display: flex; gap: 10px; align-items: center; }
+  .num { background: var(--accent); color: #00131f; border-radius: 99px; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; font-weight: 900; font-size: 16px; flex: none; }
+  ol, ul { margin: 6px 0; padding-left: 22px; }
+  li { margin: 3px 0; }
+  b.k { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; font-weight: 700; white-space: nowrap; }
+  a { color: var(--accent); }
+  pre { background: #0b1020; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 14px; overflow-x: auto; margin: 10px 0; }
+  button { font: inherit; font-weight: 800; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer; background: var(--accent); color: #00131f; }
+  button.ghost { background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
+  input { width: 100%; font: inherit; font-size: 16px; padding: 12px 14px; border-radius: 10px; border: 2px solid var(--line); background: var(--panel2); color: var(--text); outline: none; margin: 8px 0 10px; }
+  input:focus { border-color: var(--accent); }
+  .msg { margin-top: 10px; font-weight: 700; }
+  .msg.ok { color: var(--good); } .msg.bad { color: var(--bad); } .msg.wait { color: var(--warn); }
+  .result { display: none; margin-top: 14px; }
+  .linkrow { display: flex; gap: 8px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+  .linkrow code { flex: 1 1 300px; background: #0b1020; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; word-break: break-all; font-size: 14px; }
+  .label { color: var(--muted); font-size: 15px; margin-top: 12px; }
+  #qr { background: #fff; padding: 12px; border-radius: 12px; display: inline-block; margin-top: 8px; }
+  .note { color: var(--muted); font-size: 15px; }
+  .warn { border-color: #6b5410; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🛠 우리 반 서버 만들기</h1>
+  <p class="lead">우주탐사선은 무료 구글 서비스(Firebase)로 학생 태블릿끼리 연결돼요. 여러 학교가 서버 하나를 같이 쓰면 금방 꽉 차서, <b>선생님마다 무료 서버를 하나씩</b> 만들어 쓰도록 했어요. 구글 계정만 있으면 10분 정도 걸려요. 코드를 고치거나 파일을 받을 필요는 없어요.</p>
+
+  <section class="step">
+    <h2><span class="num">1</span>Firebase 프로젝트 만들기</h2>
+    <ol>
+      <li><a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase 콘솔(console.firebase.google.com)</a>을 열고 구글 계정으로 로그인해요.</li>
+      <li><b class="k">프로젝트 만들기</b>(또는 <b class="k">Firebase 프로젝트 시작하기</b>)를 눌러요.</li>
+      <li>프로젝트 이름은 아무거나 괜찮아요. 예: <b class="k">우리반-우주탐사선</b></li>
+      <li>Gemini, Google 애널리틱스를 묻는 화면은 <b>끄고</b> 넘어가도 돼요.</li>
+    </ol>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">2</span>Realtime Database 만들기</h2>
+    <ol>
+      <li>왼쪽 메뉴에서 <b class="k">빌드</b>(또는 <b class="k">데이터베이스 및 스토리지</b>) → <b class="k">Realtime Database</b>를 눌러요. ※ 'Firestore'가 아니라 <b>Realtime Database</b>예요.</li>
+      <li><b class="k">데이터베이스 만들기</b>를 눌러요.</li>
+      <li>위치는 <b class="k">싱가포르 (asia-southeast1)</b>를 고르세요. 우리나라와 가장 가까워서 빨라요.</li>
+      <li>보안 규칙은 <b class="k">잠금 모드에서 시작</b>을 고르고 <b class="k">사용 설정</b>을 눌러요. (다음 단계에서 게임용 규칙으로 바꿔요)</li>
+    </ol>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">3</span>게임용 규칙 붙여 넣기</h2>
+    <ol>
+      <li>Realtime Database 화면 위쪽의 <b class="k">규칙</b> 탭을 눌러요.</li>
+      <li>원래 있던 글을 <b>모두 지우고</b>, 아래 규칙을 복사해 붙여 넣어요.</li>
+      <li><b class="k">게시</b>를 눌러요.</li>
+    </ol>
+<pre id="rules">{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        ".read": true,
+        ".write": true
+      }
+    }
+  }
+}</pre>
+    <button class="ghost" data-copy="rules">📋 규칙 복사</button>
+    <p class="note">게임 방(rooms) 안만 읽고 쓸 수 있게 하는 규칙이에요. 학생 이름 말고는 개인정보를 저장하지 않아요.</p>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">4</span>데이터베이스 주소를 넣고 연결 확인</h2>
+    <ol>
+      <li><b class="k">데이터</b> 탭 위쪽에 있는 주소를 복사해요. <br>모양: <code>https://○○○-default-rtdb.asia-southeast1.firebasedatabase.app</code></li>
+      <li>아래 칸에 붙여 넣고 <b class="k">연결 확인</b>을 눌러요.</li>
+    </ol>
+    <input id="db" placeholder="https://○○○-default-rtdb.asia-southeast1.firebasedatabase.app" autocomplete="off" spellcheck="false">
+    <button id="check">🔌 연결 확인</button>
+    <div class="msg" id="msg"></div>
+
+    <div class="result" id="result">
+      <div class="label">👩‍🎓 <b>학생용 주소</b> · 학생 태블릿에서 이 주소를 한 번 열면 다음부터는 기본 주소로 열어도 우리 반 서버를 써요.</div>
+      <div class="linkrow"><code id="link-student"></code><button class="ghost" data-copy="link-student">복사</button></div>
+      <div id="qr"></div>
+      <div class="label">🧑‍🏫 <b>선생님 화면 주소</b> · 선생님이 방을 열고 설정할 때 (전자칠판·PC에서)</div>
+      <div class="linkrow"><code id="link-host"></code><button class="ghost" data-copy="link-host">복사</button></div>
+      <p class="note">이 두 주소를 즐겨찾기나 학급 게시판에 올려 두세요. 대기실 위쪽에 <b>'우리 반 서버 (이름)'</b>이 보이면 제대로 연결된 거예요.</p>
+    </div>
+  </section>
+
+  <section class="step warn">
+    <h2>💡 알아 두면 좋은 것</h2>
+    <ul>
+      <li>무료 요금제(Spark)로 충분해요. <b>동시 접속 100명, 한 달 10GB</b>까지 무료예요. 한 반(14명 이하)이 한 달에 15~25시간 정도 할 수 있는 양이에요.</li>
+      <li>한도를 넘으면 돈이 나가는 게 아니라 <b>그달 말까지 서버가 멈출 뿐</b>이에요. 결제 카드를 등록하지 않았다면 요금이 나갈 일은 없어요.</li>
+      <li>사용량은 Firebase 콘솔 → Realtime Database → <b class="k">사용량</b> 탭에서 볼 수 있어요.</li>
+      <li>기본 서버로 되돌리려면 게임 주소 끝에 <code>?db=default</code>를 붙여 한 번 열면 돼요.</li>
+    </ul>
+  </section>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  function normDb(v) {
+    v = String(v || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    return /^[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)*\.(firebasedatabase\.app|firebaseio\.com)$/.test(v) ? v : null;
+  }
+  // 복사 버튼
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.onclick = function () {
+      var text = $(b.dataset.copy).textContent;
+      var done = function () { var t = b.textContent; b.textContent = '✅ 복사됨'; setTimeout(function () { b.textContent = t; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () { fallback(text); done(); });
+      else { fallback(text); done(); }
+    };
+  });
+  function fallback(text) {
+    var t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); } catch (e) { }
+    t.remove();
+  }
+  var base = location.href.replace(/setup\.html.*$/, '').replace(/[?#].*$/, '');
+  var n = 0;
+  $('check').onclick = function () {
+    var msg = $('msg');
+    $('result').style.display = 'none';
+    var host = normDb($('db').value);
+    if (!host) { msg.className = 'msg bad'; msg.textContent = '❌ 주소 모양이 달라요. "firebasedatabase.app" 으로 끝나는 데이터 탭 위쪽 주소를 그대로 붙여 넣어 주세요.'; return; }
+    msg.className = 'msg wait'; msg.textContent = '⏳ 연결하는 중...';
+    var app;
+    try { app = firebase.initializeApp({ databaseURL: 'https://' + host }, 'check' + (++n)); }
+    catch (e) { msg.className = 'msg bad'; msg.textContent = '❌ 연결하지 못했어요: ' + e.message; return; }
+    var ref = app.database().ref('rooms/0000/setup-check');
+    var timer = setTimeout(function () {
+      msg.className = 'msg bad';
+      msg.textContent = '❌ 10초 안에 답이 없어요. 주소가 맞는지, 인터넷이 되는지 확인해 주세요.';
+      app.delete();
+    }, 10000);
+    ref.set({ t: Date.now() })
+      .then(function () { return ref.get(); })
+      .then(function (s) {
+        clearTimeout(timer);
+        if (!s.exists()) throw new Error('읽기 실패');
+        return app.database().ref('rooms/0000').remove();
+      })
+      .then(function () {
+        app.delete();
+        msg.className = 'msg ok'; msg.textContent = '✅ 연결 성공! 아래 주소를 쓰세요.';
+        var student = base + '?db=' + host, teacher = base + 'host.html?db=' + host;
+        $('link-student').textContent = student;
+        $('link-host').textContent = teacher;
+        $('qr').innerHTML = '';
+        if (window.QRCode) new QRCode($('qr'), { text: student, width: 200, height: 200 });
+        else $('qr').style.display = 'none';
+        $('result').style.display = 'block';
+      })
+      .catch(function (e) {
+        clearTimeout(timer);
+        app.delete();
+        msg.className = 'msg bad';
+        msg.textContent = /permission|PERMISSION/.test(String(e && (e.code || e.message)))
+          ? '❌ 서버가 쓰기를 막았어요. 3단계 규칙을 붙여 넣고 [게시]를 눌렀는지 확인해 주세요.'
+          : '❌ 연결하지 못했어요: ' + (e && e.message || e);
+      });
+  };
+})();
+</script>
+</body>
+</html>
