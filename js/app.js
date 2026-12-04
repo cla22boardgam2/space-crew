@@ -236,7 +236,7 @@ const GAME = {
   BUTTON_RANGE: 120,
   VISION_CREW: 330,
   VISION_IMP: 460,
-  MAX_PLAYERS: 20,
+  MAX_PLAYERS: 23,
   MIN_PLAYERS: 3,
 };
 
@@ -248,7 +248,7 @@ const DEFAULT_SETTINGS = {
   vote: 30,
   confirmEject: true,
   anonymousVotes: false,
-  maxPlayers: 20,
+  maxPlayers: 23,
   map: 'ship',
   neutrals: 1,      // 중립 인원 (6명 이상일 때)
   events: true,     // 맵 이벤트 (운석·해류·눈보라)
@@ -276,6 +276,9 @@ const COLORS = [
   { id: 'peach', name: '살구', hex: '#ffab91' },
   { id: 'wine', name: '자주', hex: '#880e4f' },
   { id: 'gold', name: '금색', hex: '#c79100' },
+  { id: 'magenta', name: '자홍', hex: '#d500f9' },
+  { id: 'khaki', name: '카키', hex: '#827717' },
+  { id: 'sky', name: '연파랑', hex: '#90caf9' },
 ];
 function colorHex(id) { const c = COLORS.find(c => c.id === id); return c ? c.hex : '#9e9e9e'; }
 function colorName(id) { const c = COLORS.find(c => c.id === id); return c ? c.name : ''; }
@@ -2267,8 +2270,8 @@ registerRole({
 /* 크루원: 검시관 — 시체를 조사해 단서 얻기 */
 // 범인 색깔 계열 힌트에 쓰는 묶음
 const COLOR_GROUPS = {
-  warm: { name: '따뜻한 색(빨강·주황·노랑·분홍·갈색·살구·자주·금색)', ids: ['red', 'orange', 'yellow', 'pink', 'brown', 'peach', 'wine', 'gold'] },
-  cool: { name: '차가운 색(파랑·초록·하늘·보라·남색·청록·연두·민트·라벤더)', ids: ['blue', 'green', 'cyan', 'purple', 'navy', 'teal', 'lime', 'mint', 'lavender'] },
+  warm: { name: '따뜻한 색(빨강·주황·노랑·분홍·갈색·살구·자주·금색·자홍)', ids: ['red', 'orange', 'yellow', 'pink', 'brown', 'peach', 'wine', 'gold', 'magenta'] },
+  cool: { name: '차가운 색(파랑·초록·하늘·보라·남색·청록·연두·민트·라벤더·카키·연파랑)', ids: ['blue', 'green', 'cyan', 'purple', 'navy', 'teal', 'lime', 'mint', 'lavender', 'khaki', 'sky'] },
   plain: { name: '무채색(흰색·회색·검정)', ids: ['white', 'gray', 'black'] },
 };
 registerRole({
