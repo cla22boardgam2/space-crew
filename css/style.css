@@ -178,6 +178,9 @@ input { font: inherit; -webkit-user-select: text; user-select: text; }   /* ì•ˆë
 .mt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin: 14px 0; }
 .vcard { display: flex; align-items: center; gap: 8px; background: var(--panel2); border: 3px solid transparent; border-radius: 14px; padding: 6px 10px; text-align: left; position: relative; min-height: 70px; }
 .vcard.dead { opacity: .35; }
+.mt-grid.many { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 10px 0; }
+.mt-grid.many .vcard { min-height: 56px; padding: 4px 8px; }
+.mt-grid.many .vcard .nm { font-size: 15px; }
 .vcard.sel { border-color: var(--warn); background: #3a3210; }
 .vcard .nm { font-weight: 800; font-size: 17px; }
 .vcard .tag { font-size: 12px; color: var(--muted); }

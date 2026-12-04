@@ -961,12 +961,13 @@
     const grid = $('mt-grid');
     grid.innerHTML = '';
     const ids = orderedIds(P, Object.keys(S.alive || {}));
+    grid.classList.toggle('many', ids.length > 20);   // 사람이 많으면 카드를 작게 해서 한 화면에
     const votes = S.votes || {};
     const myVote = votes[pid];
     ids.forEach(id => {
       const dead = !S.alive[id];
       const c = el('button', 'vcard' + (dead ? ' dead' : '') + ((selVote === id || myVote === id) ? ' sel' : ''));
-      c.appendChild(av(id, 56, { dead }));
+      c.appendChild(av(id, ids.length > 20 ? 44 : 56, { dead }));
       const info = el('div');
       const nm = el('div', 'nm'); nm.textContent = nameOf(id) + (id === pid ? ' (나)' : '');
       const tag = el('div', 'tag');
@@ -1103,13 +1104,15 @@
 
   /* ---------- 이동 / 위치 전송 ---------- */
   let lastSend = 0, lastSent = '';
+  // 위치 보내는 간격(ms): 사람이 많으면 서버로 오가는 데이터가 사람 수의 제곱만큼 늘어나서 간격을 늘린다
+  function posGap() { const n = Object.keys((S && S.alive) || P || {}).length; return n > 23 ? 250 : n > 14 ? 200 : 150; }
   function sendPos(force) {
     if (!base) return;
     const t = performance.now();
     const data = { x: Math.round(me.x), y: Math.round(me.y), f: me.f, m: me.moving ? 1 : 0 };
     if (venting) data.v = venting;
     const s = JSON.stringify(data);
-    if (!force && (t - lastSend < 150 || (s === lastSent && t - lastSend < 2000))) return;
+    if (!force && (t - lastSend < posGap() || (s === lastSent && t - lastSend < 2000))) return;
     lastSend = t; lastSent = s;
     Net.set(base + '/pos/' + pid, data);
   }

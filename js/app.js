@@ -236,7 +236,7 @@ const GAME = {
   BUTTON_RANGE: 120,
   VISION_CREW: 330,
   VISION_IMP: 460,
-  MAX_PLAYERS: 23,
+  MAX_PLAYERS: 30,
   MIN_PLAYERS: 3,
 };
 
@@ -248,7 +248,7 @@ const DEFAULT_SETTINGS = {
   vote: 30,
   confirmEject: true,
   anonymousVotes: false,
-  maxPlayers: 23,
+  maxPlayers: 30,
   map: 'ship',
   neutrals: 1,      // 중립 인원 (6명 이상일 때)
   events: true,     // 맵 이벤트 (운석·해류·눈보라)
@@ -279,6 +279,13 @@ const COLORS = [
   { id: 'magenta', name: '자홍', hex: '#d500f9' },
   { id: 'khaki', name: '카키', hex: '#827717' },
   { id: 'sky', name: '연파랑', hex: '#90caf9' },
+  { id: 'forest', name: '진초록', hex: '#1b5e20' },
+  { id: 'choco', name: '고동', hex: '#4e342e' },
+  { id: 'rose', name: '연분홍', hex: '#f8bbd0' },
+  { id: 'lemon', name: '연노랑', hex: '#fff59d' },
+  { id: 'violet', name: '남보라', hex: '#5e35b1' },
+  { id: 'crimson', name: '진빨강', hex: '#b71c1c' },
+  { id: 'beige', name: '베이지', hex: '#d7c4a3' },
 ];
 function colorHex(id) { const c = COLORS.find(c => c.id === id); return c ? c.hex : '#9e9e9e'; }
 function colorName(id) { const c = COLORS.find(c => c.id === id); return c ? c.name : ''; }
@@ -511,8 +518,13 @@ function roomAt(x, y) {
 }
 // 회의 후 중앙 홀 탁자 주변 자리
 function spawnSlot(i, n) {
-  const a = (i / Math.max(1, n)) * Math.PI * 2 - Math.PI / 2;
-  const big = n > 14 ? 1.45 : n > 10 ? 1.25 : 1;
+  // 21명 이상이면 바깥 줄(60%)과 안쪽 줄 두 겹으로 선다
+  let k = i, m = n, big = n > 14 ? 1.45 : n > 10 ? 1.25 : 1, off = 0;
+  if (n > 20) {
+    const outer = Math.ceil(n * 0.6);
+    if (i < outer) { m = outer; big = 1.45; } else { k = i - outer; m = n - outer; big = 1; off = 0.5; }
+  }
+  const a = ((k + off) / Math.max(1, m)) * Math.PI * 2 - Math.PI / 2;
   return { x: MAP.button.x + Math.cos(a) * 200 * big, y: MAP.button.y + Math.sin(a) * 150 * big };
 }
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
@@ -2270,8 +2282,8 @@ registerRole({
 /* 크루원: 검시관 — 시체를 조사해 단서 얻기 */
 // 범인 색깔 계열 힌트에 쓰는 묶음
 const COLOR_GROUPS = {
-  warm: { name: '따뜻한 색(빨강·주황·노랑·분홍·갈색·살구·자주·금색·자홍)', ids: ['red', 'orange', 'yellow', 'pink', 'brown', 'peach', 'wine', 'gold', 'magenta'] },
-  cool: { name: '차가운 색(파랑·초록·하늘·보라·남색·청록·연두·민트·라벤더·카키·연파랑)', ids: ['blue', 'green', 'cyan', 'purple', 'navy', 'teal', 'lime', 'mint', 'lavender', 'khaki', 'sky'] },
+  warm: { name: '따뜻한 색(빨강·주황·노랑·분홍·갈색·살구·자주·금색·자홍·고동·연분홍·연노랑·진빨강·베이지)', ids: ['red', 'orange', 'yellow', 'pink', 'brown', 'peach', 'wine', 'gold', 'magenta', 'choco', 'rose', 'lemon', 'crimson', 'beige'] },
+  cool: { name: '차가운 색(파랑·초록·하늘·보라·남색·청록·연두·민트·라벤더·카키·연파랑·진초록·남보라)', ids: ['blue', 'green', 'cyan', 'purple', 'navy', 'teal', 'lime', 'mint', 'lavender', 'khaki', 'sky', 'forest', 'violet'] },
   plain: { name: '무채색(흰색·회색·검정)', ids: ['white', 'gray', 'black'] },
 };
 registerRole({
@@ -4181,12 +4193,13 @@ async function createEngine(base, myId, onChange) {
     const grid = $('mt-grid');
     grid.innerHTML = '';
     const ids = orderedIds(P, Object.keys(S.alive || {}));
+    grid.classList.toggle('many', ids.length > 20);   // 사람이 많으면 카드를 작게 해서 한 화면에
     const votes = S.votes || {};
     const myVote = votes[pid];
     ids.forEach(id => {
       const dead = !S.alive[id];
       const c = el('button', 'vcard' + (dead ? ' dead' : '') + ((selVote === id || myVote === id) ? ' sel' : ''));
-      c.appendChild(av(id, 56, { dead }));
+      c.appendChild(av(id, ids.length > 20 ? 44 : 56, { dead }));
       const info = el('div');
       const nm = el('div', 'nm'); nm.textContent = nameOf(id) + (id === pid ? ' (나)' : '');
       const tag = el('div', 'tag');
@@ -4323,13 +4336,15 @@ async function createEngine(base, myId, onChange) {
 
   /* ---------- 이동 / 위치 전송 ---------- */
   let lastSend = 0, lastSent = '';
+  // 위치 보내는 간격(ms): 사람이 많으면 서버로 오가는 데이터가 사람 수의 제곱만큼 늘어나서 간격을 늘린다
+  function posGap() { const n = Object.keys((S && S.alive) || P || {}).length; return n > 23 ? 250 : n > 14 ? 200 : 150; }
   function sendPos(force) {
     if (!base) return;
     const t = performance.now();
     const data = { x: Math.round(me.x), y: Math.round(me.y), f: me.f, m: me.moving ? 1 : 0 };
     if (venting) data.v = venting;
     const s = JSON.stringify(data);
-    if (!force && (t - lastSend < 150 || (s === lastSent && t - lastSend < 2000))) return;
+    if (!force && (t - lastSend < posGap() || (s === lastSent && t - lastSend < 2000))) return;
     lastSend = t; lastSent = s;
     Net.set(base + '/pos/' + pid, data);
   }
