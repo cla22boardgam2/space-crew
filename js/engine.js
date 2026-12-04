@@ -101,7 +101,7 @@ async function createEngine(base, myId, onChange) {
     changed();
   }));
   unsubs.push(Net.onChildren(base + '/pos', {
-    added: (id, p) => { POS[id] = p; }, changed: (id, p) => { POS[id] = p; }, removed: id => { delete POS[id]; },
+    added: (id, p) => { POS[id] = p; if (p && p.v) ventSeen(id); }, changed: (id, p) => { POS[id] = p; if (p && p.v) ventSeen(id); }, removed: id => { delete POS[id]; },
   }));
   unsubs.push(Net.on(base + '/settings', v => { SET = Object.assign({}, DEFAULT_SETTINGS, v || {}); changed(); }));
   // 다른 사람이 방장이 되면 이 엔진은 멈춘다
@@ -135,6 +135,16 @@ async function createEngine(base, myId, onChange) {
     HS.bodies = HS.bodies || {};
     HS.bodies[victim] = { x: p.x, y: p.y };
     if (opts.bomb) HS.bodies[victim].bomb = 1;   // 폭탄으로 터진 몸: 신고할 수 없다
+    // 사진기자: 탈락한 순간 근처(같은 층)에 있던 사람 기록 / 경보병: 근처에서 탈락하면 알림
+    const bp = HS.bodies[victim], bfl = floorAt(bp.y);
+    const nearBody = (id, range) => id !== victim && isAlive(id) && POS[id] && !POS[id].v && floorAt(POS[id].y) === bfl && dist(POS[id], bp) <= range;
+    mem.deaths[victim].near = Object.keys(HS.alive).filter(id => nearBody(id, 450));
+    Object.keys(HS.alive).forEach(id => {
+      const d = roleDef(JOB[id]);
+      if (!d || !d.alarm || !nearBody(id, ALARM_RANGE)) return;
+      const r = roomAt(bp.x, bp.y);
+      note(id, '🚨 가까운 곳(' + (r ? r.name : '통로') + ')에서 누군가 탈락했어요!');
+    });
     if (killer && !opts.self) {
       // 변신 중이면 피해자에게는 변신한 모습이 범인으로 보인다
       const d = HS.disguise && HS.disguise[killer];
@@ -208,6 +218,14 @@ async function createEngine(base, myId, onChange) {
     if (t >= ev.until) { HS.event = null; mem.nextEvent = t + gap(); saveMem(); save(); }
   }
 
+  // 기록관: 지난 회의 이후 환풍구를 쓴 사람
+  function ventSeen(id) {
+    if (HS.phase !== 'playing') return;
+    mem.ventSince = mem.ventSince || {};
+    if (mem.ventSince[id]) return;
+    mem.ventSince[id] = 1;
+    saveMem();
+  }
   // 감시자: 감시 중인 사람이 수상한 행동을 하면 감시자에게 알림
   function watchAlert(id, what) {
     const w = mem.watch[id];
@@ -417,6 +435,10 @@ async function createEngine(base, myId, onChange) {
     HS.smoke = null;        // 연막도 걷힌다
     clearTraps();           // 덫도 사라진다
     mem.watch = {};         // 감시도 끝
+    mem.defended = null;    // 변호는 회의마다 새로
+    const vn = Object.keys(mem.ventSince || {}).length;
+    Object.keys(HS.alive || {}).forEach(id => { const d = roleDef(JOB[id]); if (d && d.ventLog && isAlive(id)) note(id, '📓 지난 회의 이후 환풍구를 쓴 사람: ' + vn + '명'); });
+    mem.ventSince = {};
     mem.shields = {};       // 보호막은 다음 회의 전까지만
     clearBomb();            // 폭탄은 터지지 않고 사라진다
     mem.lastKillers = mem.killedSince.slice();   // 탐정은 '지난 회의 이후'를 조사
@@ -449,6 +471,8 @@ async function createEngine(base, myId, onChange) {
     }
     let target = null;
     if (top && !tie && topN > skip) target = top;
+    let defended = false;   // 변호사가 변호한 사람은 추방되지 않는다
+    if (target && mem.defended === target) { target = null; defended = true; }
     if (target) HS.alive[target] = false;
     HS.phase = 'ejecting';
     HS.eject = {
@@ -456,7 +480,7 @@ async function createEngine(base, myId, onChange) {
       wasImpostor: (target && SET.confirmEject) ? TEAM[target] === 'impostor' : null,
       counts, skip,
       votes: SET.anonymousVotes ? null : Object.assign({}, votes),
-      reason: target ? '' : (tie ? '동점이 나왔어요' : '건너뛰기가 많았어요'),
+      reason: target ? '' : (defended ? '🧑‍⚖️ 변호사의 변호로 아무도 추방되지 않았어요' : tie ? '동점이 나왔어요' : '건너뛰기가 많았어요'),
       endsAt: now() + 6000,
     };
     save();

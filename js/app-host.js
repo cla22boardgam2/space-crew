@@ -1518,7 +1518,8 @@ function mapName(id) { return id === 'random' ? '🎲 무작위' : (MAPS[id] ? M
  *   onDeath(api, me, killer, opts) : 내가 탈락했을 때 (패시브). opts.bomb 이면 폭탄으로 탈락
  *   onEject(api, me)            : 내가 투표로 추방됐을 때. true 를 돌려주면 게임이 끝난 것
  *   그 밖의 표시: voteWeight(투표 수), vents(환풍구), quickFix(바로 수리), noKill(탈락시키기 못 씀), sabHalf,
- *     speed·vision·lightsVision(화면에서 이동 속도·시야 배율), bounty(현상금 목표), coWin(살아 있으면 함께 승리)
+ *     speed·vision·lightsVision(화면에서 이동 속도·시야 배율), bounty(현상금 목표), coWin(살아 있으면 함께 승리),
+ *     alarm(근처 탈락 알림), ventLog(회의 때 환풍구 사용자 수)
  */
 'use strict';
 
@@ -2071,6 +2072,147 @@ registerRole({
 
 ;
 
+/* ===== js/roles/radar.js ===== */
+/* 크루원: 레이더병 — 내 주변 넓은 원 안에 배신자가 몇 명 있는지 */
+const RADAR_RANGE = 520;
+registerRole({
+  id: 'radar', name: '레이더병', icon: '🛰', team: 'crew',
+  desc: '버튼을 누르면 내 주변(넓은 원 안, 같은 층)에 배신자가 몇 명 있는지 알려 줘요. 누구인지는 몰라요! 결과는 나에게만 보여요.',
+  target: 'none', cooldown: 35, firstCooldown: 20,
+  btn: '🛰', label: '탐지',
+  use(api, me) {
+    const p = api.pos(me);
+    if (!p || p.v) return false;
+    const n = Object.keys(api.HS.alive).filter(id => {
+      const q = api.pos(id);
+      return id !== me && api.isAlive(id) && api.teamOf(id) === 'impostor' && q && floorAt(q.y) === floorAt(p.y) && dist(p, q) <= RADAR_RANGE;
+    }).length;
+    api.note(me, '🛰 내 주변에 배신자가 ' + (n ? n + '명 있어요! ⚠️' : '없어요.'));
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/lawyer.js ===== */
+/* 크루원: 변호사 — 회의 중 1명을 변호. 이번 회의에서 그 사람이 가장 많은 표를 받아도 추방되지 않음 (게임당 1번) */
+registerRole({
+  id: 'lawyer', name: '변호사', icon: '🧑‍⚖️', team: 'crew',
+  desc: '회의 중에 1명을 골라 변호해요. 이번 회의에서 그 친구가 표를 가장 많이 받아도 추방되지 않아요. 억울한 친구를 지켜 주세요! 게임당 1번, 나 자신은 안 돼요.',
+  target: 'meeting', uses: 1,
+  btn: '🧑‍⚖️', label: '변호',
+  use(api, me, a) {
+    const t = a.target;
+    if (!api.isAlive(t) || t === me) return false;
+    api.mem.defended = t;
+    api.saveMem();
+    api.note(me, '🧑‍⚖️ ' + api.name(t) + '님을 변호했어요. 이번 회의에서는 추방되지 않아요.');
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/photographer.js ===== */
+/* 크루원: 사진기자 — 탈락한 몸을 찍으면, 탈락한 순간 그 근처에 있던 사람들 (범인이 섞여 있음) */
+registerRole({
+  id: 'photographer', name: '사진기자', icon: '📸', team: 'crew',
+  desc: '탈락한 친구의 몸을 사진으로 찍으면, 그 친구가 탈락한 순간 근처에 있던 사람들의 이름을 알려 줘요. 그중에 범인이 섞여 있을지도! 결과는 나에게만 보여요.',
+  target: 'body', cooldown: 20, firstCooldown: 0,
+  btn: '📸', label: '촬영',
+  use(api, me, a) {
+    const t = a.body;
+    const body = api.HS.bodies && api.HS.bodies[t];
+    const p = api.pos(me);
+    if (!body || !p || dist(p, body) > GAME.REPORT_RANGE * 1.8) return false;
+    const d = api.mem.deaths[t];
+    const near = (d && d.near) || [];
+    api.note(me, '📸 ' + api.name(t) + '님이 탈락할 때 근처에 있던 사람: ' + (near.length ? shuffle(near).map(api.name).join(', ') : '아무도 없었어요'));
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/locksmith.js ===== */
+/* 크루원: 열쇠공 — 배신자가 잠근 문을 모두 바로 연다 (운석으로 잠긴 방은 제외) */
+registerRole({
+  id: 'locksmith', name: '열쇠공', icon: '🔑', team: 'crew',
+  desc: '배신자가 잠근 문을 버튼 한 번으로 모두 열어요. 갇힌 친구를 구해 주세요! (운석·용암으로 잠긴 방은 열 수 없어요)',
+  target: 'none', cooldown: 30, firstCooldown: 10,
+  btn: '🔑', label: '문 열기',
+  use(api, me) {
+    const doors = api.HS.doors || {}, t = api.now();
+    const ev = api.HS.event;
+    const keep = ev && ev.kind === 'meteor' && ev.hit ? ev.room : null;
+    const shut = Object.keys(doors).filter(r => doors[r] > t && r !== keep);
+    if (!shut.length) { api.note(me, '🔑 지금 잠긴 문이 없어요.'); return false; }
+    shut.forEach(r => { delete doors[r]; });
+    api.note(me, '🔑 잠긴 문 ' + shut.length + '곳을 열었어요!');
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/firefighter.js ===== */
+/* 크루원: 소방대원 — 위급한 고장(산소·엔진)의 남은 시간을 15초 늘림. 고장 한 번에 1번, 게임당 2번 */
+const FIRE_EXTRA_SEC = 15;
+registerRole({
+  id: 'firefighter', name: '소방대원', icon: '🧯', team: 'crew',
+  desc: '산소 고장이나 엔진 과열이 났을 때 버튼을 누르면 남은 시간이 15초 늘어나요. 친구들이 고칠 시간을 벌어 주세요! 게임당 2번.',
+  target: 'none', uses: 2, cooldown: 5, firstCooldown: 0,
+  btn: '🧯', label: '시간 벌기',
+  use(api, me) {
+    const s = api.HS.sab;
+    if (!s || !s.deadline) { api.note(me, '🧯 산소 고장이나 엔진 과열이 났을 때만 쓸 수 있어요.'); return false; }
+    if (s.ext) { api.note(me, '🧯 이번 고장에는 이미 시간을 늘렸어요.'); return false; }
+    s.deadline += FIRE_EXTRA_SEC * 1000;
+    s.ext = true;
+    api.note(me, '🧯 남은 시간을 ' + FIRE_EXTRA_SEC + '초 늘렸어요! 빨리 고쳐 주세요!');
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/recorder.js ===== */
+/* 크루원: 기록관 — 회의가 열릴 때마다 지난 회의 이후 환풍구를 쓴 사람 수 (패시브, engine.js 가 처리) */
+registerRole({
+  id: 'recorder', name: '기록관', icon: '📓', team: 'crew', type: 'passive',
+  ventLog: true,
+  desc: '회의가 열릴 때마다, 지난 회의 이후 환풍구를 쓴 사람이 몇 명인지 알려 줘요. (기술자도 환풍구를 쓸 수 있으니 조심!) (저절로 발동)',
+});
+
+;
+
+/* ===== js/roles/analyst.js ===== */
+/* 크루원: 분석가 — 지금 살아 있는 배신자 수 (게임당 2번) */
+registerRole({
+  id: 'analyst', name: '분석가', icon: '🧮', team: 'crew',
+  desc: '버튼을 누르면 지금 살아 있는 배신자가 몇 명인지 알려 줘요. 게임당 2번! 결과는 나에게만 보여요.',
+  target: 'none', uses: 2, cooldown: 20, firstCooldown: 30,
+  btn: '🧮', label: '분석',
+  use(api, me) {
+    const n = Object.keys(api.HS.alive).filter(id => api.isAlive(id) && api.teamOf(id) === 'impostor').length;
+    api.note(me, '🧮 지금 살아 있는 배신자는 ' + n + '명이에요.');
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/alarm.js ===== */
+/* 크루원: 경보병 — 내 근처(같은 층)에서 누군가 탈락하면 바로 알림 (패시브, engine.js 가 처리) */
+const ALARM_RANGE = 650;
+registerRole({
+  id: 'alarm', name: '경보병', icon: '🚨', team: 'crew', type: 'passive',
+  alarm: true,
+  desc: '내 근처에서 누군가 탈락하면 어느 방 쪽인지 바로 알려 줘요. 누가 했는지는 몰라요! (저절로 발동)',
+});
+
+;
+
 /* ===== js/engine.js ===== */
 /* 게임 판정 엔진: 방장(선생님 화면 또는 방을 만든 학생 태블릿)에서 하나만 돌아갑니다
  *
@@ -2175,7 +2317,7 @@ async function createEngine(base, myId, onChange) {
     changed();
   }));
   unsubs.push(Net.onChildren(base + '/pos', {
-    added: (id, p) => { POS[id] = p; }, changed: (id, p) => { POS[id] = p; }, removed: id => { delete POS[id]; },
+    added: (id, p) => { POS[id] = p; if (p && p.v) ventSeen(id); }, changed: (id, p) => { POS[id] = p; if (p && p.v) ventSeen(id); }, removed: id => { delete POS[id]; },
   }));
   unsubs.push(Net.on(base + '/settings', v => { SET = Object.assign({}, DEFAULT_SETTINGS, v || {}); changed(); }));
   // 다른 사람이 방장이 되면 이 엔진은 멈춘다
@@ -2209,6 +2351,16 @@ async function createEngine(base, myId, onChange) {
     HS.bodies = HS.bodies || {};
     HS.bodies[victim] = { x: p.x, y: p.y };
     if (opts.bomb) HS.bodies[victim].bomb = 1;   // 폭탄으로 터진 몸: 신고할 수 없다
+    // 사진기자: 탈락한 순간 근처(같은 층)에 있던 사람 기록 / 경보병: 근처에서 탈락하면 알림
+    const bp = HS.bodies[victim], bfl = floorAt(bp.y);
+    const nearBody = (id, range) => id !== victim && isAlive(id) && POS[id] && !POS[id].v && floorAt(POS[id].y) === bfl && dist(POS[id], bp) <= range;
+    mem.deaths[victim].near = Object.keys(HS.alive).filter(id => nearBody(id, 450));
+    Object.keys(HS.alive).forEach(id => {
+      const d = roleDef(JOB[id]);
+      if (!d || !d.alarm || !nearBody(id, ALARM_RANGE)) return;
+      const r = roomAt(bp.x, bp.y);
+      note(id, '🚨 가까운 곳(' + (r ? r.name : '통로') + ')에서 누군가 탈락했어요!');
+    });
     if (killer && !opts.self) {
       // 변신 중이면 피해자에게는 변신한 모습이 범인으로 보인다
       const d = HS.disguise && HS.disguise[killer];
@@ -2282,6 +2434,14 @@ async function createEngine(base, myId, onChange) {
     if (t >= ev.until) { HS.event = null; mem.nextEvent = t + gap(); saveMem(); save(); }
   }
 
+  // 기록관: 지난 회의 이후 환풍구를 쓴 사람
+  function ventSeen(id) {
+    if (HS.phase !== 'playing') return;
+    mem.ventSince = mem.ventSince || {};
+    if (mem.ventSince[id]) return;
+    mem.ventSince[id] = 1;
+    saveMem();
+  }
   // 감시자: 감시 중인 사람이 수상한 행동을 하면 감시자에게 알림
   function watchAlert(id, what) {
     const w = mem.watch[id];
@@ -2491,6 +2651,10 @@ async function createEngine(base, myId, onChange) {
     HS.smoke = null;        // 연막도 걷힌다
     clearTraps();           // 덫도 사라진다
     mem.watch = {};         // 감시도 끝
+    mem.defended = null;    // 변호는 회의마다 새로
+    const vn = Object.keys(mem.ventSince || {}).length;
+    Object.keys(HS.alive || {}).forEach(id => { const d = roleDef(JOB[id]); if (d && d.ventLog && isAlive(id)) note(id, '📓 지난 회의 이후 환풍구를 쓴 사람: ' + vn + '명'); });
+    mem.ventSince = {};
     mem.shields = {};       // 보호막은 다음 회의 전까지만
     clearBomb();            // 폭탄은 터지지 않고 사라진다
     mem.lastKillers = mem.killedSince.slice();   // 탐정은 '지난 회의 이후'를 조사
@@ -2523,6 +2687,8 @@ async function createEngine(base, myId, onChange) {
     }
     let target = null;
     if (top && !tie && topN > skip) target = top;
+    let defended = false;   // 변호사가 변호한 사람은 추방되지 않는다
+    if (target && mem.defended === target) { target = null; defended = true; }
     if (target) HS.alive[target] = false;
     HS.phase = 'ejecting';
     HS.eject = {
@@ -2530,7 +2696,7 @@ async function createEngine(base, myId, onChange) {
       wasImpostor: (target && SET.confirmEject) ? TEAM[target] === 'impostor' : null,
       counts, skip,
       votes: SET.anonymousVotes ? null : Object.assign({}, votes),
-      reason: target ? '' : (tie ? '동점이 나왔어요' : '건너뛰기가 많았어요'),
+      reason: target ? '' : (defended ? '🧑‍⚖️ 변호사의 변호로 아무도 추방되지 않았어요' : tie ? '동점이 나왔어요' : '건너뛰기가 많았어요'),
       endsAt: now() + 6000,
     };
     save();

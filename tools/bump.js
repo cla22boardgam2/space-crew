@@ -13,7 +13,8 @@ const v = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.
 
 const ROLES = ['core', 'sheriff', 'detective', 'bell', 'bomber', 'morph', 'alien', 'collector', 'medic', 'engineer', 'guardian',
   'tracker', 'captain', 'coroner', 'signaler', 'mechanic', 'invisible', 'silencer', 'cleaner', 'hacker',
-  'broadcaster', 'watcher', 'runner', 'lookout', 'trapper', 'smoker', 'agitator', 'bounty', 'survivor'].map(r => 'js/roles/' + r + '.js');
+  'broadcaster', 'watcher', 'runner', 'lookout', 'trapper', 'smoker', 'agitator', 'bounty', 'survivor',
+  'radar', 'lawyer', 'photographer', 'locksmith', 'firefighter', 'recorder', 'analyst', 'alarm'].map(r => 'js/roles/' + r + '.js');
 const BUNDLES = {
   'js/app.js': ['js/config.js', 'js/net.js', 'js/common.js', 'js/sound.js', 'js/maps.js', 'js/tasks.js', ...ROLES, 'js/engine.js', 'js/player.js'],
   'js/app-host.js': ['js/config.js', 'js/net.js', 'js/common.js', 'js/maps.js', ...ROLES, 'js/engine.js', 'js/host.js'],
