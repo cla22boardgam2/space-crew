@@ -2,6 +2,7 @@
 registerRole({
   id: 'locksmith', name: '열쇠공', icon: '🔑', team: 'crew',
   desc: '배신자가 잠근 문을 버튼 한 번으로 모두 열어요. 갇힌 친구를 구해 주세요! (운석·용암으로 잠긴 방은 열 수 없어요)',
+  tip: '문이 잠기면 그 안의 친구가 위험할 수 있어요. 빨리 열어 주세요.',
   target: 'none', cooldown: 30, firstCooldown: 10,
   btn: '🔑', label: '문 열기',
   use(api, me) {

@@ -529,7 +529,7 @@
   $('btn-pass').onclick = () => { if (canAct() && near.passTarget) act('bombPass', { target: near.passTarget }); };
   $('role-chip').onclick = () => {
     const job = myJob();
-    if (job) message('<b>' + job.icon + ' ' + escapeHtml(job.name) + '</b> · ' + TEAM_LABEL[SEC.role] + '<br><br>' + escapeHtml(job.desc) +
+    if (job) message('<b>' + job.icon + ' ' + escapeHtml(job.name) + '</b> · ' + TEAM_LABEL[SEC.role] + '<br><br>' + escapeHtml(job.desc) + (job.tip ? '<br><br>💡 ' + escapeHtml(job.tip) : '') +
       (SEC.bounty ? '<br><br>🎯 내 목표: <b>' + escapeHtml(nameOf(SEC.bounty)) + '</b>' : ''));
   };
   $('btn-sab').onclick = () => { if (S && S.phase === 'playing' && !Tasks.isOpen()) openPanel('sab'); };

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>직업 설명서 · 우주탐사선</title>
+<style>
+  :root { --bg: #070b18; --panel: #121a2f; --panel2: #1a2440; --line: #2c3a5e; --text: #eef2ff; --muted: #9aa6c7; --crew: #4fc3f7; --imp: #ff5252; --neu: #ce93d8; --warn: #ffca28; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif; line-height: 1.6; }
+  main { max-width: 1100px; margin: 0 auto; padding: 28px 16px 60px; }
+  h1 { font-size: 30px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 18px; }
+  .how { background: var(--panel); border: 2px solid var(--line); border-radius: 16px; padding: 14px 20px; margin-bottom: 18px; }
+  .how h2 { font-size: 18px; margin: 0 0 6px; }
+  .how ul { margin: 0; padding-left: 22px; }
+  .how li { margin: 3px 0; }
+  .teams { display: flex; gap: 10px; flex-wrap: wrap; margin: 4px 0 0; }
+  .teams span { background: var(--panel2); border-radius: 10px; padding: 4px 12px; font-weight: 700; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; position: sticky; top: 0; background: var(--bg); padding: 10px 0; z-index: 2; }
+  .filters button { font: inherit; font-weight: 800; font-size: 16px; border: 2px solid var(--line); border-radius: 99px; padding: 8px 16px; cursor: pointer; background: var(--panel2); color: var(--text); }
+  .filters button.on { background: var(--warn); border-color: var(--warn); color: #2a2000; }
+  .filters .cnt { opacity: .7; font-weight: 600; margin-left: 2px; }
+  h2.sec { font-size: 22px; margin: 26px 0 10px; display: flex; align-items: center; gap: 10px; }
+  h2.sec small { font-size: 15px; color: var(--muted); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 2px solid var(--line); border-left: 8px solid var(--line); border-radius: 16px; padding: 14px 16px; position: relative; break-inside: avoid; }
+  .card.crew { border-left-color: var(--crew); }
+  .card.impostor { border-left-color: var(--imp); }
+  .card.neutral { border-left-color: var(--neu); }
+  .card.rec { box-shadow: 0 0 0 2px var(--warn) inset; }
+  .head { display: flex; align-items: center; gap: 12px; }
+  .icon { font-size: 40px; line-height: 1; width: 52px; text-align: center; flex: none; }
+  .name { font-size: 21px; font-weight: 900; }
+  .team { font-size: 14px; font-weight: 800; }
+  .team.crew { color: var(--crew); } .team.impostor { color: var(--imp); } .team.neutral { color: var(--neu); }
+  .star { position: absolute; top: 10px; right: 12px; background: var(--warn); color: #2a2000; font-size: 13px; font-weight: 900; border-radius: 99px; padding: 2px 10px; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 6px; }
+  .tags span { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 1px 8px; font-size: 13px; font-weight: 700; color: var(--muted); }
+  .tags span.auto { color: #a5d6a7; } .tags span.btn { color: #ffe082; }
+  .desc { margin: 4px 0 8px; font-size: 16px; }
+  .tip { background: #0b1226; border-radius: 10px; padding: 8px 12px; font-size: 15px; color: #d7e3ff; }
+  .tip b { color: var(--warn); }
+  .why { margin-top: 8px; font-size: 14px; color: var(--warn); font-weight: 700; }
+  .hidden { display: none !important; }
+  .foot { color: var(--muted); font-size: 14px; margin-top: 30px; }
+  .printbtn { float: right; font: inherit; font-weight: 800; border: 0; border-radius: 10px; padding: 8px 14px; cursor: pointer; background: var(--crew); color: #00131f; }
+  @media print {
+    :root { --bg: #fff; --panel: #fff; --panel2: #f2f4f8; --line: #c9d0dc; --text: #111; --muted: #555; --crew: #0277bd; --imp: #c62828; --neu: #7b1fa2; --warn: #b8860b; }
+    body { font-size: 12px; }
+    main { padding: 0; max-width: none; }
+    .filters, .printbtn { display: none !important; }
+    .grid { grid-template-columns: 1fr 1fr; gap: 8px; }
+    .card { padding: 8px 10px; border-radius: 10px; }
+    .icon { font-size: 28px; width: 36px; }
+    .name { font-size: 16px; }
+    .desc { font-size: 13px; }
+    .tip { font-size: 12px; background: #f6f7fb; color: #222; }
+    .star { color: #fff; }
+    h2.sec { break-after: avoid; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <button class="printbtn" onclick="window.print()">🖨 인쇄하기</button>
+  <h1>📖 우주탐사선 직업 설명서</h1>
+  <p class="lead" id="lead"></p>
+
+  <div class="how">
+    <h2>직업은 이렇게 써요</h2>
+    <ul>
+      <li>게임이 시작되면 모두 <b>진영</b>과 <b>직업</b>을 하나씩 받아요. 내 직업은 게임 화면 위의 <b>이름표</b>를 누르면 다시 볼 수 있어요.</li>
+      <li><b>🔘 버튼 능력</b>은 화면 오른쪽 아래 능력 버튼을 눌러서 써요. 쓰고 나면 다시 쓸 때까지 기다려야 해요(대기 시간).</li>
+      <li><b>🌿 자동 능력</b>은 버튼 없이 저절로 발동해요.</li>
+      <li><b>🗳 회의 중 능력</b>은 회의 화면에서 친구 카드를 고른 뒤 능력 버튼을 눌러요.</li>
+      <li>결과가 "나에게만 보여요"인 능력은 회의에서 말할지 말지도 작전이에요!</li>
+    </ul>
+    <div class="teams">
+      <span style="color:var(--crew)">🧑‍🚀 크루원: 미션을 끝내거나 배신자를 모두 찾으면 승리</span>
+      <span style="color:var(--imp)">🔪 배신자: 들키지 않고 크루원 수를 줄이면 승리</span>
+      <span style="color:var(--neu)">🎭 중립: 나만의 승리 조건</span>
+    </div>
+  </div>
+
+  <div class="filters" id="filters"></div>
+  <div id="list"></div>
+  <p class="foot">직업은 선생님(방장) 화면의 <b>🎭 직업 설정</b>에서 켜고 끌 수 있어요. 같은 진영 안에서는 직업을 한 바퀴 다 나눠 준 뒤에야 겹쳐요.</p>
+</main>
+<script src="js/app-roles.js?v=202612041353"></script>
+<script>
+// 처음 하는 반에 추천하는 직업 10개 (규칙이 쉽고 직접 움직이며 즐길 수 있는 것)
+const RECOMMEND = {
+  sheriff: '배신자를 직접 잡는 짜릿함! 대신 틀리면 함께 탈락해서 신중하게 생각하게 돼요.',
+  detective: '"조사 → 회의에서 말하기"로 추리 게임의 재미를 가장 쉽게 느낄 수 있어요.',
+  guardian: '친구를 지켜 주는 직업이라 협동심이 생겨요.',
+  runner: '설명이 필요 없는 자동 능력이라 처음 하는 친구도 바로 즐겨요.',
+  alarm: '자동으로 단서가 와서 어려운 조작 없이 추리에 참여할 수 있어요.',
+  photographer: '"누가 근처에 있었지?" 회의 대화가 활발해져요.',
+  bomber: '폭탄을 주고받는 순간 교실이 가장 시끌벅적해져요. 범인도 헷갈려서 추리할 거리가 많아요.',
+  morph: '엉뚱한 친구가 의심받는 반전이 생겨서 회의가 재미있어요.',
+  invisible: '버튼 하나로 쓰는 단순한 능력이라 처음 배신자가 된 친구도 쉽게 써요.',
+  trapper: '덫에 걸리는 순간이 재미있고, 덫 위치로 추리할 수 있어요.',
+};
+const TEAM_NAME = { crew: '🧑‍🚀 크루원', impostor: '🔪 배신자', neutral: '🎭 중립' };
+const TARGET = { player: '👥 가까운 사람에게', body: '💀 탈락한 몸에', meeting: '🗳 회의 중에', none: '' };
+const all = ROLE_ORDER.map(roleDef);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const count = t => all.filter(r => r.team === t).length;
+document.getElementById('lead').textContent = '직업 ' + all.length + '개 · 크루원 ' + count('crew') + ' · 배신자 ' + count('impostor') + ' · 중립 ' + count('neutral') + ' · ⭐ 처음 하는 반 추천 ' + Object.keys(RECOMMEND).length + '개';
+
+function card(r, why) {
+  const tags = [];
+  if (r.type === 'passive') tags.push('<span class="auto">🌿 자동</span>');
+  else {
+    tags.push('<span class="btn">🔘 버튼 · ' + esc(r.btn + ' ' + r.label) + '</span>');
+    if (TARGET[r.target]) tags.push('<span>' + TARGET[r.target] + '</span>');
+    if (r.uses) tags.push('<span>게임당 ' + r.uses + '번</span>');
+    if (r.cooldown > 5) tags.push('<span>⏱ 대기 ' + r.cooldown + '초</span>');
+    if (r.target === 'meeting' && !r.uses) tags.push('<span>회의마다 1번</span>');
+  }
+  if (r.team === 'impostor' && !r.noKill) tags.push('<span>🔪 탈락시키기 가능</span>');
+  if (r.noKill) tags.push('<span>🔪 탈락시키기 못 씀</span>');
+  return '<div class="card ' + r.team + (RECOMMEND[r.id] ? ' rec' : '') + '" data-team="' + r.team + '" data-rec="' + (RECOMMEND[r.id] ? 1 : 0) + '">' +
+    (RECOMMEND[r.id] ? '<span class="star">⭐ 추천</span>' : '') +
+    '<div class="head"><div class="icon">' + r.icon + '</div><div><div class="name">' + esc(r.name) + '</div><div class="team ' + r.team + '">' + TEAM_NAME[r.team] + '</div></div></div>' +
+    '<div class="tags">' + tags.join('') + '</div>' +
+    '<p class="desc">' + esc(r.desc) + '</p>' +
+    (r.tip ? '<div class="tip"><b>💡 꿀팁</b> ' + esc(r.tip) + '</div>' : '') +
+    (why ? '<div class="why">⭐ 추천 이유: ' + esc(why) + '</div>' : '') +
+    '</div>';
+}
+function render(filter) {
+  let html = '';
+  if (filter === 'rec') {
+    const recs = Object.keys(RECOMMEND).map(roleDef).filter(Boolean);
+    html += '<h2 class="sec">⭐ 처음 하는 반에 추천하는 직업 10개 <small>규칙이 쉽고, 직접 움직이며 즐길 수 있어요</small></h2>';
+    html += '<div class="grid">' + recs.map(r => card(r, RECOMMEND[r.id])).join('') + '</div>';
+  } else {
+    ['crew', 'impostor', 'neutral'].filter(t => filter === 'all' || filter === t).forEach(t => {
+      const rs = all.filter(r => r.team === t);
+      html += '<h2 class="sec">' + TEAM_NAME[t] + ' <small>' + rs.length + '개</small></h2>';
+      html += '<div class="grid">' + rs.map(r => card(r)).join('') + '</div>';
+    });
+  }
+  document.getElementById('list').innerHTML = html;
+  document.querySelectorAll('#filters button').forEach(b => b.classList.toggle('on', b.dataset.f === filter));
+}
+const F = [['all', '전체', all.length], ['rec', '⭐ 추천', Object.keys(RECOMMEND).length], ['crew', '🧑‍🚀 크루원', count('crew')], ['impostor', '🔪 배신자', count('impostor')], ['neutral', '🎭 중립', count('neutral')]];
+document.getElementById('filters').innerHTML = F.map(([f, n, c]) => '<button data-f="' + f + '">' + n + ' <span class="cnt">' + c + '</span></button>').join('');
+document.querySelectorAll('#filters button').forEach(b => b.onclick = () => { render(b.dataset.f); history.replaceState(null, '', '#' + b.dataset.f); });
+render(F.some(f => f[0] === location.hash.slice(1)) ? location.hash.slice(1) : 'all');
+</script>
+</body>
+</html>

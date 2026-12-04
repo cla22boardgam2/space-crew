@@ -8,6 +8,7 @@ const TRAP_RANGE = 45;
 registerRole({
   id: 'trapper', name: '덫사냥꾼', icon: '🪤', team: 'impostor',
   desc: '지금 서 있는 자리에 보이지 않는 덫을 놓아요(2개까지). 덫을 밟은 친구는 5초 동안 움직일 수 없어요. 배신자는 걸리지 않고, 회의가 열리면 덫이 모두 사라져요.',
+  tip: '친구들이 자주 지나가는 통로나 문 앞에 덫을 놓으세요.',
   target: 'none', cooldown: 20, firstCooldown: 10,
   btn: '🪤', label: '덫',
   use(api, me) {

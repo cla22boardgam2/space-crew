@@ -3,6 +3,7 @@ const RADAR_RANGE = 520;
 registerRole({
   id: 'radar', name: '레이더병', icon: '🛰', team: 'crew',
   desc: '버튼을 누르면 내 주변(넓은 원 안, 같은 층)에 배신자가 몇 명 있는지 알려 줘요. 누구인지는 몰라요! 결과는 나에게만 보여요.',
+  tip: '사람이 많은 곳보다 2~3명만 있는 곳에서 쓰면 범인을 좁히기 쉬워요.',
   target: 'none', cooldown: 35, firstCooldown: 20,
   btn: '🛰', label: '탐지',
   use(api, me) {

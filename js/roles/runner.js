@@ -3,4 +3,5 @@ registerRole({
   id: 'runner', name: '육상부', icon: '🏃', team: 'crew', type: 'passive',
   speed: 1.3,
   desc: '다른 친구들보다 1.3배 빨리 달려요. 사건 현장에 제일 먼저 달려가 보세요! (저절로 발동)',
+  tip: '빠른 발로 미션을 먼저 끝내고, 사건이 나면 가장 먼저 달려가 보세요.',
 });

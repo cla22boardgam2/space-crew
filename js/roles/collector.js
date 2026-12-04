@@ -4,6 +4,7 @@
 registerRole({
   id: 'collector', name: '수집가', icon: '🧺', team: 'neutral',
   desc: '탈락한 친구의 몸을 모아요. 전체 인원의 40%(소수점 올림)만큼 모으면 혼자 승리! 모은 몸은 사라져서 아무도 신고할 수 없어요.',
+  tip: '다른 친구가 신고하기 전에 빨리 모으세요. 모으는 장면을 들키면 의심받아요.',
   target: 'body', cooldown: 8, firstCooldown: 0,
   btn: '🧺', label: '수집',
   use(api, me, a) {

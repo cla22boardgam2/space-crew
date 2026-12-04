@@ -85,7 +85,7 @@ function renderJobSettings(box, settings, onChange) {
   });
   const hint = document.createElement('p');
   hint.className = 'hint';
-  hint.textContent = '모든 학생이 직업을 하나씩 받아요. 켜진 직업이 사람보다 적으면 같은 직업이 겹칠 수 있어요.';
+  hint.innerHTML = '모든 학생이 직업을 하나씩 받아요. 켜진 직업이 사람보다 적으면 같은 직업이 겹칠 수 있어요. <a href="roles.html" target="_blank" style="color:var(--accent)">📖 직업 설명서</a>';
   det.appendChild(hint);
   box.appendChild(det);
 }

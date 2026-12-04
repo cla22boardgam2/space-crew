@@ -6,4 +6,5 @@ registerRole({
   id: 'bounty', name: '현상금 사냥꾼', icon: '🎯', team: 'neutral', type: 'passive',
   bounty: true, harmful: true,
   desc: '게임이 시작되면 목표 1명이 정해져요. 그 친구를 회의에서 추방시키면 혼자 승리! 목표가 다른 이유로 탈락하면 새 목표가 생겨요. (저절로 발동)',
+  tip: '목표 친구가 수상하다고 회의에서 자연스럽게 말해 보세요.',
 });

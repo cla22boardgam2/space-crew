@@ -2,6 +2,7 @@
 registerRole({
   id: 'signaler', name: '통신병', icon: '📡', team: 'crew',
   desc: '회의 중에 버튼을 누르면 무작위로 고른 1명이 "믿을 만한지(크루원)" 또는 "수상한지(배신자 또는 중립)" 알려 줘요. 게임당 2번! 결과는 나에게만 보여요.',
+  tip: '"수상해요"가 나와도 중립일 수 있어요. 다른 단서와 함께 생각하세요.',
   target: 'meeting', pick: false, uses: 2,
   btn: '📡', label: '도청',
   use(api, me) {

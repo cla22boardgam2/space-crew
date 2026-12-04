@@ -2055,7 +2055,7 @@ function renderJobSettings(box, settings, onChange) {
   });
   const hint = document.createElement('p');
   hint.className = 'hint';
-  hint.textContent = '모든 학생이 직업을 하나씩 받아요. 켜진 직업이 사람보다 적으면 같은 직업이 겹칠 수 있어요.';
+  hint.innerHTML = '모든 학생이 직업을 하나씩 받아요. 켜진 직업이 사람보다 적으면 같은 직업이 겹칠 수 있어요. <a href="roles.html" target="_blank" style="color:var(--accent)">📖 직업 설명서</a>';
   det.appendChild(hint);
   box.appendChild(det);
 }
@@ -2070,6 +2070,7 @@ function renderJobSettings(box, settings, onChange) {
 registerRole({
   id: 'sheriff', name: '보안요원', icon: '🔫', team: 'crew',
   desc: '가까이 있는 사람을 체포해서 무조건 탈락시켜요. 배신자를 잡으면 성공! 하지만 크루원이나 무해한 중립을 잡으면 나도 함께 탈락해요.',
+  tip: '확실할 때만 체포하세요! 틀리면 나도 함께 탈락해요. 누군가 탈락시키는 장면을 직접 봤을 때가 기회예요.',
   target: 'player', cooldown: 25, firstCooldown: 15,
   btn: '🔫', label: '체포',
   use(api, me, a) {
@@ -2096,6 +2097,7 @@ registerRole({
 registerRole({
   id: 'detective', name: '탐정', icon: '🔍', team: 'crew',
   desc: '회의 중에 1명을 조사해서 "지난 회의 이후 누군가를 탈락시켰는지"만 알 수 있어요. 게임당 1번! 결과는 나에게만 보여요.',
+  tip: '가장 수상한 친구를 조사하세요. 결과를 회의에서 바로 말할지, 숨겨 둘지도 작전이에요.',
   target: 'meeting', uses: 1,
   btn: '🔍', label: '조사',
   use(api, me, a) {
@@ -2114,6 +2116,7 @@ registerRole({
 registerRole({
   id: 'bell', name: '신문고', icon: '🥁', team: 'crew', type: 'passive',
   desc: '내가 탈락하면, 나를 탈락시킨 사람이 자동으로 신고한 것처럼 바로 회의가 열려요. 범인이 회의를 연 사람으로 표시돼요! (저절로 발동, 폭탄으로 탈락하면 발동하지 않아요)',
+  tip: '혼자 다녀도 괜찮아요. 내가 탈락하면 범인이 바로 드러나니까 배신자가 나를 함부로 건드리지 못해요.',
   onDeath(api, me, killer, opts) {
     if (opts && opts.bomb) return;   // 폭탄에 터지면 신고되지 않는다
     if (killer && killer !== me) api.autoReport(killer, me);
@@ -2136,6 +2139,7 @@ const BOMB_PASS_SEC = 3;
 registerRole({
   id: 'bomber', name: '폭탄광', icon: '💣', team: 'impostor', noKill: true,
   desc: '가까운 사람에게 20초짜리 폭탄을 붙여요. 폭탄은 사람들끼리 넘길 수 있고, 터질 때 들고 있는 사람이 탈락해요. 폭탄광은 폭탄으로만 탈락시킬 수 있어요!',
+  tip: '폭탄을 붙인 뒤에는 멀리 떨어지세요. 친구들끼리 폭탄을 주고받으며 범인이 헷갈려요!',
   target: 'player', cooldown: 30, firstCooldown: 15,
   btn: '💣', label: '폭탄',
   use(api, me, a) {
@@ -2158,6 +2162,7 @@ const MORPH_SEC = 20;
 registerRole({
   id: 'morph', name: '변신술사', icon: '🎭', team: 'impostor',
   desc: '가까이 있는 친구의 모습(색깔·이름·모자)으로 20초 동안 변신해요. 보안 카메라도 속일 수 있지만 회의 화면에서는 진짜 모습이 보여요.',
+  tip: '변신한 모습으로 탈락시키면 엉뚱한 친구가 의심받아요.',
   target: 'player', cooldown: 30, firstCooldown: 10,
   btn: '🎭', label: '변신',
   use(api, me, a) {
@@ -2176,6 +2181,7 @@ registerRole({
 registerRole({
   id: 'alien', name: '관종 외계인', icon: '👽', team: 'neutral', type: 'passive',
   desc: '회의에서 투표로 우주에 추방되면 나 혼자 승리해요! 적당히 수상하게 행동해서 표를 모아 보세요. (저절로 발동)',
+  tip: '너무 티 나면 아무도 안 믿어 줘요. 적당히 수상하게!',
   onEject(api, me) {
     api.endGame('neutral', '👽 관종 외계인 ' + api.name(me) + '님이 추방되어 혼자 승리했어요!', me);
     return true;
@@ -2191,6 +2197,7 @@ registerRole({
 registerRole({
   id: 'collector', name: '수집가', icon: '🧺', team: 'neutral',
   desc: '탈락한 친구의 몸을 모아요. 전체 인원의 40%(소수점 올림)만큼 모으면 혼자 승리! 모은 몸은 사라져서 아무도 신고할 수 없어요.',
+  tip: '다른 친구가 신고하기 전에 빨리 모으세요. 모으는 장면을 들키면 의심받아요.',
   target: 'body', cooldown: 8, firstCooldown: 0,
   btn: '🧺', label: '수집',
   use(api, me, a) {
@@ -2216,6 +2223,7 @@ registerRole({
 registerRole({
   id: 'medic', name: '의무관', icon: '🩺', team: 'crew',
   desc: '어디에 있든 [생체 신호] 버튼으로 누가 탈락했는지 바로 볼 수 있어요.',
+  tip: '생체 신호를 자주 확인해서 누가 언제 탈락했는지 회의 때 알려 주세요.',
   target: 'none', client: 'vitals',
   btn: '💓', label: '생체 신호',
 });
@@ -2228,6 +2236,7 @@ registerRole({
   id: 'engineer', name: '기술자', icon: '🔧', team: 'crew', type: 'passive',
   vents: true,
   desc: '크루원이지만 환풍구를 타고 이동할 수 있어요. 환풍구 근처에서 [환풍구] 버튼을 누르세요. (배신자로 오해받지 않게 조심!)',
+  tip: '환풍구로 미션 장소에 빨리 갈 수 있어요. 하지만 환풍구에서 나오는 걸 들키면 배신자로 의심받아요!',
 });
 
 ;
@@ -2237,6 +2246,7 @@ registerRole({
 registerRole({
   id: 'guardian', name: '수호대원', icon: '🛡', team: 'crew',
   desc: '가까운 친구 1명에게 보호막을 씌워요. 다음 회의 전까지 그 친구를 노린 공격(탈락시키기·체포·폭탄)을 한 번 막아 줘요. 나 자신에게는 쓸 수 없어요.',
+  tip: '혼자 다니는 친구나 단서를 많이 아는 친구에게 보호막을 씌워 주세요.',
   target: 'player', cooldown: 30, firstCooldown: 15,
   btn: '🛡', label: '보호',
   use(api, me, a) {
@@ -2257,6 +2267,7 @@ const TRACK_SEC = 20;
 registerRole({
   id: 'tracker', name: '추적자', icon: '📍', team: 'crew',
   desc: '가까운 사람 1명에게 추적기를 붙여요. 20초 동안 그 사람이 어디 있는지 화면 가장자리 화살표와 지도로 볼 수 있어요.',
+  tip: '수상한 친구에게 추적기를 붙이고, 그 친구가 어디로 가는지 지켜보세요.',
   target: 'player', cooldown: 40, firstCooldown: 15,
   btn: '📍', label: '추적',
   use(api, me, a) {
@@ -2275,6 +2286,7 @@ registerRole({
   id: 'captain', name: '함장', icon: '🎖', team: 'crew', type: 'passive',
   voteWeight: 2,
   desc: '회의에서 내 투표가 2표로 계산돼요. 신중하게 투표하세요! (저절로 발동)',
+  tip: '내 표가 2표라서 회의 결과를 바꿀 수 있어요. 확실하지 않으면 건너뛰기도 좋은 선택이에요.',
 });
 
 ;
@@ -2290,6 +2302,7 @@ const COLOR_GROUPS = {
 registerRole({
   id: 'coroner', name: '검시관', icon: '🩻', team: 'crew',
   desc: '탈락한 친구의 몸을 조사하면 "탈락한 지 몇 초 됐는지"와 "범인 옷 색깔이 어떤 계열인지" 단서를 알려 줘요. 결과는 나에게만 보여요.',
+  tip: '몸을 발견하면 신고하기 전에 먼저 검시하세요! 범인 옷 색 계열로 용의자를 줄일 수 있어요.',
   target: 'body', cooldown: 15, firstCooldown: 0,
   btn: '🩻', label: '검시',
   use(api, me, a) {
@@ -2314,6 +2327,7 @@ registerRole({
 registerRole({
   id: 'signaler', name: '통신병', icon: '📡', team: 'crew',
   desc: '회의 중에 버튼을 누르면 무작위로 고른 1명이 "믿을 만한지(크루원)" 또는 "수상한지(배신자 또는 중립)" 알려 줘요. 게임당 2번! 결과는 나에게만 보여요.',
+  tip: '"수상해요"가 나와도 중립일 수 있어요. 다른 단서와 함께 생각하세요.',
   target: 'meeting', pick: false, uses: 2,
   btn: '📡', label: '도청',
   use(api, me) {
@@ -2334,6 +2348,7 @@ registerRole({
   id: 'mechanic', name: '수리공', icon: '🛠', team: 'crew', type: 'passive',
   quickFix: true,
   desc: '정전·통신 장애·산소 고장을 미니게임 없이 버튼 한 번으로 바로 고쳐요. (엔진 과열은 다른 친구와 함께 눌러야 해요)',
+  tip: '방해 공작이 나면 제일 먼저 달려가세요. 미니게임 없이 바로 고칠 수 있어요.',
 });
 
 ;
@@ -2344,6 +2359,7 @@ const INVIS_SEC = 10;
 registerRole({
   id: 'invisible', name: '투명 요원', icon: '👻', team: 'impostor',
   desc: '10초 동안 투명해져서 아무에게도 보이지 않아요. 보안 카메라에도 안 찍혀요! 회의가 열리면 풀려요.',
+  tip: '투명해진 동안 다가가서 탈락시키고, 바로 멀어지세요.',
   target: 'none', cooldown: 35, firstCooldown: 15,
   btn: '🫥', label: '투명',
   use(api, me) {
@@ -2360,6 +2376,7 @@ registerRole({
 registerRole({
   id: 'silencer', name: '침묵술사', icon: '🤐', team: 'impostor',
   desc: '회의 중에 1명을 골라 이번 회의에서 투표하지 못하게 해요. 회의마다 1번! 그 친구 카드에 🤐 표시가 생겨요.',
+  tip: '나를 의심하는 친구를 침묵시키면 표를 줄일 수 있어요. 너무 티 나면 들켜요!',
   target: 'meeting',
   btn: '🤐', label: '침묵',
   use(api, me, a) {
@@ -2382,6 +2399,7 @@ registerRole({
 registerRole({
   id: 'cleaner', name: '청소부', icon: '🧹', team: 'impostor',
   desc: '탈락한 친구의 몸을 깨끗이 치워서 아무도 신고하지 못하게 해요.',
+  tip: '몸을 치우면 아무도 신고하지 못해요. 치우는 장면만 들키지 마세요.',
   target: 'body', cooldown: 25, firstCooldown: 10,
   btn: '🧹', label: '청소',
   use(api, me, a) {
@@ -2402,6 +2420,7 @@ registerRole({
   id: 'hacker', name: '해커', icon: '💻', team: 'impostor',
   sabHalf: true,
   desc: '어디서나 [카메라] 버튼으로 보안 카메라를 볼 수 있어요. 내가 살아 있는 동안 배신자 팀의 방해 공작 대기시간이 절반으로 줄어요.',
+  tip: '카메라로 혼자 있는 친구를 찾아내세요. 방해 공작도 더 자주 쓸 수 있어요.',
   target: 'none', client: 'cams',
   btn: '📹', label: '카메라',
 });
@@ -2413,6 +2432,7 @@ registerRole({
 registerRole({
   id: 'broadcaster', name: '방송부원', icon: '📢', team: 'crew',
   desc: '어디에 있든 [방송] 버튼으로 긴급 회의를 열 수 있어요. 게임당 1번! (위급한 고장 중이거나 긴급 버튼을 쓸 수 없을 때는 안 돼요)',
+  tip: '수상한 장면을 봤는데 긴급 버튼이 멀리 있을 때 쓰세요. 딱 한 번뿐이에요!',
   target: 'none', uses: 1, cooldown: 0, firstCooldown: 15,
   btn: '📢', label: '방송',
   use(api, me) { return api.emergency(me); },
@@ -2426,6 +2446,7 @@ const WATCH_SEC = 25;
 registerRole({
   id: 'watcher', name: '감시자', icon: '👁', team: 'crew',
   desc: '가까운 사람 1명을 25초 동안 몰래 감시해요. 그동안 그 사람이 누군가를 탈락시키거나, 직업 능력이나 방해 공작을 쓰면 나에게 바로 알려 줘요. 결과는 나에게만 보여요.',
+  tip: '가장 의심되는 친구를 감시하고, 조금 떨어져서 지켜보세요.',
   target: 'player', cooldown: 35, firstCooldown: 15,
   btn: '👁', label: '감시',
   use(api, me, a) {
@@ -2446,6 +2467,7 @@ registerRole({
   id: 'runner', name: '육상부', icon: '🏃', team: 'crew', type: 'passive',
   speed: 1.3,
   desc: '다른 친구들보다 1.3배 빨리 달려요. 사건 현장에 제일 먼저 달려가 보세요! (저절로 발동)',
+  tip: '빠른 발로 미션을 먼저 끝내고, 사건이 나면 가장 먼저 달려가 보세요.',
 });
 
 ;
@@ -2456,6 +2478,7 @@ registerRole({
   id: 'lookout', name: '관측병', icon: '🔭', team: 'crew', type: 'passive',
   vision: 1.35, lightsVision: 0.5,
   desc: '다른 크루원보다 더 멀리 볼 수 있고, 정전이 되어도 덜 어두워요. (저절로 발동)',
+  tip: '멀리 보이니까 넓은 방 가운데에 서서 누가 어디로 가는지 지켜보세요.',
 });
 
 ;
@@ -2471,6 +2494,7 @@ const TRAP_RANGE = 45;
 registerRole({
   id: 'trapper', name: '덫사냥꾼', icon: '🪤', team: 'impostor',
   desc: '지금 서 있는 자리에 보이지 않는 덫을 놓아요(2개까지). 덫을 밟은 친구는 5초 동안 움직일 수 없어요. 배신자는 걸리지 않고, 회의가 열리면 덫이 모두 사라져요.',
+  tip: '친구들이 자주 지나가는 통로나 문 앞에 덫을 놓으세요.',
   target: 'none', cooldown: 20, firstCooldown: 10,
   btn: '🪤', label: '덫',
   use(api, me) {
@@ -2494,6 +2518,7 @@ const SMOKE_SEC = 12;
 registerRole({
   id: 'smoker', name: '연막탄병', icon: '🌫', team: 'impostor',
   desc: '지금 있는 방에 연막탄을 터뜨려요. 12초 동안 그 방 안의 친구들은 앞이 거의 안 보여요. 배신자는 연막 속에서도 잘 보여요. (통로에서는 쓸 수 없어요)',
+  tip: '연막 속에서는 크루원이 앞을 거의 못 봐요. 그때가 기회예요!',
   target: 'none', cooldown: 35, firstCooldown: 15,
   btn: '🌫', label: '연막',
   use(api, me) {
@@ -2513,6 +2538,7 @@ registerRole({
   id: 'agitator', name: '선동가', icon: '🗣', team: 'impostor', type: 'passive',
   voteWeight: 2,
   desc: '회의에서 내 투표가 2표로 계산돼요. 말솜씨로 친구들을 설득해서 크루원을 추방시켜 보세요! (저절로 발동)',
+  tip: '회의에서 자신 있게 말하세요. 함장인 척하는 것도 작전이에요.',
 });
 
 ;
@@ -2526,6 +2552,7 @@ registerRole({
   id: 'bounty', name: '현상금 사냥꾼', icon: '🎯', team: 'neutral', type: 'passive',
   bounty: true, harmful: true,
   desc: '게임이 시작되면 목표 1명이 정해져요. 그 친구를 회의에서 추방시키면 혼자 승리! 목표가 다른 이유로 탈락하면 새 목표가 생겨요. (저절로 발동)',
+  tip: '목표 친구가 수상하다고 회의에서 자연스럽게 말해 보세요.',
 });
 
 ;
@@ -2536,6 +2563,7 @@ registerRole({
   id: 'survivor', name: '생존왕', icon: '🦎', team: 'neutral', type: 'passive',
   coWin: true,
   desc: '어느 팀이 이기든, 게임이 끝날 때 살아 있기만 하면 나도 함께 승리해요! 배신자를 피해 끝까지 살아남으세요. (저절로 발동)',
+  tip: '사람이 많은 곳에 붙어 다니면 안전해요. 끝까지 살아남으세요!',
 });
 
 ;
@@ -2546,6 +2574,7 @@ const RADAR_RANGE = 520;
 registerRole({
   id: 'radar', name: '레이더병', icon: '🛰', team: 'crew',
   desc: '버튼을 누르면 내 주변(넓은 원 안, 같은 층)에 배신자가 몇 명 있는지 알려 줘요. 누구인지는 몰라요! 결과는 나에게만 보여요.',
+  tip: '사람이 많은 곳보다 2~3명만 있는 곳에서 쓰면 범인을 좁히기 쉬워요.',
   target: 'none', cooldown: 35, firstCooldown: 20,
   btn: '🛰', label: '탐지',
   use(api, me) {
@@ -2567,6 +2596,7 @@ registerRole({
 registerRole({
   id: 'lawyer', name: '변호사', icon: '🧑‍⚖️', team: 'crew',
   desc: '회의 중에 1명을 골라 변호해요. 이번 회의에서 그 친구가 표를 가장 많이 받아도 추방되지 않아요. 억울한 친구를 지켜 주세요! 게임당 1번, 나 자신은 안 돼요.',
+  tip: '억울하게 몰리는 친구를 지켜 주세요. 하지만 배신자를 변호하면 큰일이에요!',
   target: 'meeting', uses: 1,
   btn: '🧑‍⚖️', label: '변호',
   use(api, me, a) {
@@ -2586,6 +2616,7 @@ registerRole({
 registerRole({
   id: 'photographer', name: '사진기자', icon: '📸', team: 'crew',
   desc: '탈락한 친구의 몸을 사진으로 찍으면, 그 친구가 탈락한 순간 근처에 있던 사람들의 이름을 알려 줘요. 그중에 범인이 섞여 있을지도! 결과는 나에게만 보여요.',
+  tip: '여러 사진에 자꾸 나오는 친구가 수상해요.',
   target: 'body', cooldown: 20, firstCooldown: 0,
   btn: '📸', label: '촬영',
   use(api, me, a) {
@@ -2607,6 +2638,7 @@ registerRole({
 registerRole({
   id: 'locksmith', name: '열쇠공', icon: '🔑', team: 'crew',
   desc: '배신자가 잠근 문을 버튼 한 번으로 모두 열어요. 갇힌 친구를 구해 주세요! (운석·용암으로 잠긴 방은 열 수 없어요)',
+  tip: '문이 잠기면 그 안의 친구가 위험할 수 있어요. 빨리 열어 주세요.',
   target: 'none', cooldown: 30, firstCooldown: 10,
   btn: '🔑', label: '문 열기',
   use(api, me) {
@@ -2629,6 +2661,7 @@ const FIRE_EXTRA_SEC = 15;
 registerRole({
   id: 'firefighter', name: '소방대원', icon: '🧯', team: 'crew',
   desc: '산소 고장이나 엔진 과열이 났을 때 버튼을 누르면 남은 시간이 15초 늘어나요. 친구들이 고칠 시간을 벌어 주세요! 게임당 2번.',
+  tip: '산소·엔진 경보가 울리면 바로 누르세요. 친구들이 고칠 시간이 늘어나요.',
   target: 'none', uses: 2, cooldown: 5, firstCooldown: 0,
   btn: '🧯', label: '시간 벌기',
   use(api, me) {
@@ -2650,6 +2683,7 @@ registerRole({
   id: 'recorder', name: '기록관', icon: '📓', team: 'crew', type: 'passive',
   ventLog: true,
   desc: '회의가 열릴 때마다, 지난 회의 이후 환풍구를 쓴 사람이 몇 명인지 알려 줘요. (기술자도 환풍구를 쓸 수 있으니 조심!) (저절로 발동)',
+  tip: '환풍구를 쓴 사람 수가 배신자 수보다 많으면 기술자가 있다는 뜻이에요.',
 });
 
 ;
@@ -2659,6 +2693,7 @@ registerRole({
 registerRole({
   id: 'analyst', name: '분석가', icon: '🧮', team: 'crew',
   desc: '버튼을 누르면 지금 살아 있는 배신자가 몇 명인지 알려 줘요. 게임당 2번! 결과는 나에게만 보여요.',
+  tip: '누군가 추방된 뒤에 써 보면, 그 친구가 배신자였는지 알 수 있어요.',
   target: 'none', uses: 2, cooldown: 20, firstCooldown: 30,
   btn: '🧮', label: '분석',
   use(api, me) {
@@ -2677,6 +2712,7 @@ registerRole({
   id: 'alarm', name: '경보병', icon: '🚨', team: 'crew', type: 'passive',
   alarm: true,
   desc: '내 근처에서 누군가 탈락하면 어느 방 쪽인지 바로 알려 줘요. 누가 했는지는 몰라요! (저절로 발동)',
+  tip: '알림이 오면 바로 그 방으로 가 보세요. 범인이 아직 근처에 있을지도 몰라요!',
 });
 
 ;
@@ -3927,7 +3963,7 @@ async function createEngine(base, myId, onChange) {
   $('btn-pass').onclick = () => { if (canAct() && near.passTarget) act('bombPass', { target: near.passTarget }); };
   $('role-chip').onclick = () => {
     const job = myJob();
-    if (job) message('<b>' + job.icon + ' ' + escapeHtml(job.name) + '</b> · ' + TEAM_LABEL[SEC.role] + '<br><br>' + escapeHtml(job.desc) +
+    if (job) message('<b>' + job.icon + ' ' + escapeHtml(job.name) + '</b> · ' + TEAM_LABEL[SEC.role] + '<br><br>' + escapeHtml(job.desc) + (job.tip ? '<br><br>💡 ' + escapeHtml(job.tip) : '') +
       (SEC.bounty ? '<br><br>🎯 내 목표: <b>' + escapeHtml(nameOf(SEC.bounty)) + '</b>' : ''));
   };
   $('btn-sab').onclick = () => { if (S && S.phase === 'playing' && !Tasks.isOpen()) openPanel('sab'); };

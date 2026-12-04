@@ -2,6 +2,7 @@
 registerRole({
   id: 'photographer', name: '사진기자', icon: '📸', team: 'crew',
   desc: '탈락한 친구의 몸을 사진으로 찍으면, 그 친구가 탈락한 순간 근처에 있던 사람들의 이름을 알려 줘요. 그중에 범인이 섞여 있을지도! 결과는 나에게만 보여요.',
+  tip: '여러 사진에 자꾸 나오는 친구가 수상해요.',
   target: 'body', cooldown: 20, firstCooldown: 0,
   btn: '📸', label: '촬영',
   use(api, me, a) {

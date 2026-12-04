@@ -11,6 +11,7 @@ const BOMB_PASS_SEC = 3;
 registerRole({
   id: 'bomber', name: '폭탄광', icon: '💣', team: 'impostor', noKill: true,
   desc: '가까운 사람에게 20초짜리 폭탄을 붙여요. 폭탄은 사람들끼리 넘길 수 있고, 터질 때 들고 있는 사람이 탈락해요. 폭탄광은 폭탄으로만 탈락시킬 수 있어요!',
+  tip: '폭탄을 붙인 뒤에는 멀리 떨어지세요. 친구들끼리 폭탄을 주고받으며 범인이 헷갈려요!',
   target: 'player', cooldown: 30, firstCooldown: 15,
   btn: '💣', label: '폭탄',
   use(api, me, a) {

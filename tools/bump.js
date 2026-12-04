@@ -17,6 +17,8 @@ const ROLES = ['core', 'sheriff', 'detective', 'bell', 'bomber', 'morph', 'alien
   'radar', 'lawyer', 'photographer', 'locksmith', 'firefighter', 'recorder', 'analyst', 'alarm'].map(r => 'js/roles/' + r + '.js');
 const BUNDLES = {
   'js/app.js': ['js/config.js', 'js/net.js', 'js/common.js', 'js/sound.js', 'js/maps.js', 'js/tasks.js', ...ROLES, 'js/engine.js', 'js/player.js'],
+  // 직업 설명서(roles.html)용: 직업 정보만
+  'js/app-roles.js': ['js/common.js', ...ROLES],
   'js/app-host.js': ['js/config.js', 'js/net.js', 'js/common.js', 'js/maps.js', ...ROLES, 'js/engine.js', 'js/host.js'],
 };
 for (const out in BUNDLES) {
@@ -30,7 +32,7 @@ for (const out in BUNDLES) {
   fs.writeFileSync(path.join(root, out), code);
 }
 
-for (const f of ['index.html', 'host.html']) {
+for (const f of ['index.html', 'host.html', 'roles.html']) {
   const p = path.join(root, f);
   let s = fs.readFileSync(p, 'utf8');
   // css/js 주소에 ?v= 붙이기 (이미 있으면 바꾸기)

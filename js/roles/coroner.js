@@ -8,6 +8,7 @@ const COLOR_GROUPS = {
 registerRole({
   id: 'coroner', name: '검시관', icon: '🩻', team: 'crew',
   desc: '탈락한 친구의 몸을 조사하면 "탈락한 지 몇 초 됐는지"와 "범인 옷 색깔이 어떤 계열인지" 단서를 알려 줘요. 결과는 나에게만 보여요.',
+  tip: '몸을 발견하면 신고하기 전에 먼저 검시하세요! 범인 옷 색 계열로 용의자를 줄일 수 있어요.',
   target: 'body', cooldown: 15, firstCooldown: 0,
   btn: '🩻', label: '검시',
   use(api, me, a) {
