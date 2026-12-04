@@ -399,7 +399,7 @@
       $('btn-start').disabled = onlineN < GAME.MIN_PLAYERS;
       const realImp = Math.max(1, Math.min(s.impostors, maxImpostors(onlineN)));
       $('imp-hint').textContent = '지금 ' + onlineN + '명 → 배신자 ' + realImp + '명으로 시작해요' +
-        (realImp < s.impostors ? ' (배신자 ' + s.impostors + '명은 ' + (s.impostors === 3 ? 10 : 7) + '명 이상일 때 가능)' : '') + ' · 최대 ' + GAME.MAX_PLAYERS + '명';
+        (realImp < s.impostors ? ' (배신자 ' + s.impostors + '명은 ' + IMP_MIN_PLAYERS[s.impostors] + '명 이상일 때 가능)' : '') + ' · 최대 ' + GAME.MAX_PLAYERS + '명';
     }
     const list = $('lb-list');
     // 명단이 그대로면 다시 그리지 않는다 (친구가 들어올 때마다 모두의 태블릿이 전부 다시 그리면 느려짐)

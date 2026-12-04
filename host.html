@@ -6,7 +6,7 @@
 <link rel="preconnect" href="https://space-crew-c8049-default-rtdb.asia-southeast1.firebasedatabase.app">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>우주탐사선 - 선생님 화면</title>
-<link rel="stylesheet" href="css/style.css?v=202612041220">
+<link rel="stylesheet" href="css/style.css?v=202612041227">
 </head>
 <body class="host starfield">
 <div class="host-wrap">
@@ -42,7 +42,7 @@
     <div class="box">
       <h3>게임 설정</h3>
       <label class="setrow">맵 <select id="s-map"><option value="ship">🚀 우주탐사선</option><option value="sea">🐠 해저 연구기지</option><option value="ice">❄️ 얼음 행성 기지</option><option value="volcano">🌋 화산 탐사기지</option><option value="jungle">🌴 정글 유적 탐사대</option><option value="moon">🌕 달 기지</option><option value="random">🎲 무작위</option></select></label>
-      <label class="setrow">배신자 수 <select id="s-impostors"><option value="1">1명</option><option value="2">2명 (7명 이상)</option><option value="3">3명 (10명 이상)</option></select></label>
+      <label class="setrow">배신자 수 <select id="s-impostors"><option value="1">1명</option><option value="2">2명 (7명 이상)</option><option value="3">3명 (10명 이상)</option><option value="4">4명 (16명 이상)</option></select></label>
       <label class="setrow">탈락시키기 대기시간(초) <input type="number" id="s-killCooldown" min="10" max="60" step="5"></label>
       <label class="setrow">1인당 미션 수 <input type="number" id="s-tasks" min="2" max="8"></label>
       <label class="setrow">토론 시간(초) <input type="number" id="s-discuss" min="15" max="180" step="5"></label>
@@ -58,8 +58,8 @@
 </div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script>window.APP_VERSION = '202612041220';</script>
+<script>window.APP_VERSION = '202612041227';</script>
 <!-- 게임 코드는 js 폴더의 여러 파일을 tools/bump.js 가 js/app-host.js 하나로 묶은 것 -->
-<script src="js/app-host.js?v=202612041220"></script>
+<script src="js/app-host.js?v=202612041227"></script>
 </body>
 </html>

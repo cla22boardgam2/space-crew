@@ -303,8 +303,9 @@ function startUpdateCheck() {
   setInterval(check, 60000);
 }
 
-// 인원에 따라 허용하는 배신자 수: 6명 이하 1명, 7~9명 2명, 10명 이상 3명
-function maxImpostors(n) { return n >= 10 ? 3 : n >= 7 ? 2 : 1; }
+// 인원에 따라 허용하는 배신자 수: 6명 이하 1명, 7~9명 2명, 10~15명 3명, 16명 이상 4명
+const IMP_MIN_PLAYERS = { 1: 0, 2: 7, 3: 10, 4: 16 };
+function maxImpostors(n) { return n >= 16 ? 4 : n >= 10 ? 3 : n >= 7 ? 2 : 1; }
 
 // 맵 데이터와 setMap 은 js/maps.js 에 있다
 
@@ -3615,7 +3616,7 @@ async function createEngine(base, myId, onChange) {
       $('btn-start').disabled = onlineN < GAME.MIN_PLAYERS;
       const realImp = Math.max(1, Math.min(s.impostors, maxImpostors(onlineN)));
       $('imp-hint').textContent = '지금 ' + onlineN + '명 → 배신자 ' + realImp + '명으로 시작해요' +
-        (realImp < s.impostors ? ' (배신자 ' + s.impostors + '명은 ' + (s.impostors === 3 ? 10 : 7) + '명 이상일 때 가능)' : '') + ' · 최대 ' + GAME.MAX_PLAYERS + '명';
+        (realImp < s.impostors ? ' (배신자 ' + s.impostors + '명은 ' + IMP_MIN_PLAYERS[s.impostors] + '명 이상일 때 가능)' : '') + ' · 최대 ' + GAME.MAX_PLAYERS + '명';
     }
     const list = $('lb-list');
     // 명단이 그대로면 다시 그리지 않는다 (친구가 들어올 때마다 모두의 태블릿이 전부 다시 그리면 느려짐)
