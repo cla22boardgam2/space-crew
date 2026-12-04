@@ -15,6 +15,8 @@
  *   use(api, me, action)        : 방장 엔진에서 능력을 처리. 성공하면 true
  *   onDeath(api, me, killer, opts) : 내가 탈락했을 때 (패시브). opts.bomb 이면 폭탄으로 탈락
  *   onEject(api, me)            : 내가 투표로 추방됐을 때. true 를 돌려주면 게임이 끝난 것
+ *   그 밖의 표시: voteWeight(투표 수), vents(환풍구), quickFix(바로 수리), noKill(탈락시키기 못 씀), sabHalf,
+ *     speed·vision·lightsVision(화면에서 이동 속도·시야 배율), bounty(현상금 목표), coWin(살아 있으면 함께 승리)
  */
 'use strict';
 
@@ -51,7 +53,7 @@ function renderJobSettings(box, settings, onChange) {
   det.appendChild(sum);
   const nl = document.createElement('label');
   nl.className = 'setrow';
-  nl.innerHTML = '중립 인원 (6명 이상일 때) <select><option value="0">0명</option><option value="1">1명</option><option value="2">2명</option></select>';
+  nl.innerHTML = '중립 인원 (6명 이상일 때) <select><option value="0">0명</option><option value="1">1명</option><option value="2">2명</option><option value="3">3명</option></select>';
   const sel = nl.querySelector('select');
   sel.value = String(settings.neutrals);
   sel.onchange = () => onChange({ neutrals: Number(sel.value) });

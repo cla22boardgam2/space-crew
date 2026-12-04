@@ -252,6 +252,8 @@
   function isImp() { return !!(SEC && SEC.role === 'impostor'); }
   function myJob() { return SEC ? roleDef(SEC.job) : null; }
   function fakeTasks() { return !!(SEC && SEC.role !== 'crew'); }
+  // 덫에 걸려 못 움직이는 중
+  function stunned() { return !!(SEC && SEC.stun && SEC.stun > Net.now() && amAlive()); }
   function canVent() { const j = myJob(); return isImp() || !!(j && j.vents); }
   function isInvis(id) { return !!(S && S.invis && S.invis[id] > Net.now()); }
   // 변신술사가 변신 중이면 다른 사람 모습으로 보인다
@@ -355,6 +357,7 @@
     const teamCls = imp ? 'role-imp' : (SEC.role === 'neutral' ? 'role-neu' : 'role-crew');
     box.appendChild(el('p', 'big ' + teamCls, (job ? job.icon + ' ' + job.name : (imp ? '배신자' : '크루원'))));
     box.appendChild(el('p', 'mid', '<b class="' + teamCls + '">' + TEAM_LABEL[SEC.role] + '</b>' + (job ? '<br>' + escapeHtml(job.desc) : '')));
+    if (SEC.bounty) box.appendChild(el('p', 'mid role-neu', '🎯 내 목표: <b>' + escapeHtml(nameOf(SEC.bounty)) + '</b>'));
     box.appendChild(av(pid, 130));
     if (SEC.role === 'neutral') {
       box.appendChild(el('p', 'mid', '나만의 승리 조건을 노리세요! 미션 목록은 하는 척만 할 수 있어요.'));
@@ -453,7 +456,7 @@
     if (!SEC || !S || !inGame()) return;
     const imp = isImp();
     const job = myJob();
-    $('role-chip').textContent = job ? job.icon + ' ' + job.name : (imp ? '🔪 배신자' : '🧑‍🚀 크루원');
+    $('role-chip').textContent = (job ? job.icon + ' ' + job.name : (imp ? '🔪 배신자' : '🧑‍🚀 크루원')) + (SEC.bounty ? ' · 목표 ' + nameOf(SEC.bounty) : '');
     $('role-chip').className = imp ? 'imp' : (SEC.role === 'neutral' ? 'neu' : 'crew');
     const ul = $('tl');
     ul.innerHTML = '';
@@ -526,7 +529,8 @@
   $('btn-pass').onclick = () => { if (canAct() && near.passTarget) act('bombPass', { target: near.passTarget }); };
   $('role-chip').onclick = () => {
     const job = myJob();
-    if (job) message('<b>' + job.icon + ' ' + escapeHtml(job.name) + '</b> · ' + TEAM_LABEL[SEC.role] + '<br><br>' + escapeHtml(job.desc));
+    if (job) message('<b>' + job.icon + ' ' + escapeHtml(job.name) + '</b> · ' + TEAM_LABEL[SEC.role] + '<br><br>' + escapeHtml(job.desc) +
+      (SEC.bounty ? '<br><br>🎯 내 목표: <b>' + escapeHtml(nameOf(SEC.bounty)) + '</b>' : ''));
   };
   $('btn-sab').onclick = () => { if (S && S.phase === 'playing' && !Tasks.isOpen()) openPanel('sab'); };
   $('btn-vent').onclick = () => {
@@ -992,7 +996,7 @@
     else if (S.silenced && S.silenced[pid]) msg = '🤐 침묵술사 때문에 이번 회의에서는 투표할 수 없어요. (말은 할 수 있어요)';
     else if (!voting) msg = '지금은 토론 시간! 얼굴을 보고 말로 이야기하세요. 투표는 잠시 후에 열려요.';
     else if (voted) msg = '투표를 마쳤어요. 다른 친구들을 기다려 주세요.';
-    else msg = '의심되는 친구를 누른 뒤 [투표하기], 모르겠으면 [건너뛰기]' + (myJob() && myJob().voteWeight ? ' · 🎖 내 표는 ' + myJob().voteWeight + '표!' : '');
+    else msg = '의심되는 친구를 누른 뒤 [투표하기], 모르겠으면 [건너뛰기]' + (myJob() && myJob().voteWeight ? ' · ' + myJob().icon + ' 내 표는 ' + myJob().voteWeight + '표!' : '');
     setText('mt-msg', msg);
     const can = canVote();
     $('btn-skip').disabled = !can;
@@ -1044,7 +1048,8 @@
     const box = $('end-box');
     box.innerHTML = '';
     const crewWin = S.winner === 'crew';
-    const myWin = S.winner === 'neutral' ? S.winnerId === pid : (S.winner === 'impostor' ? isImp() : (SEC && SEC.role === 'crew'));
+    const coWin = (S.coWinners || []).includes(pid);   // 생존왕
+    const myWin = coWin || (S.winner === 'neutral' ? S.winnerId === pid : (S.winner === 'impostor' ? isImp() : (SEC && SEC.role === 'crew')));
     const title = S.winner === 'neutral' ? ['role-neu', '🎭 중립 단독 승리!'] : (crewWin ? ['role-crew', '🎉 크루원 승리!'] : ['role-imp', '🔪 배신자 승리!']);
     box.appendChild(el('p', 'big ' + title[0], title[1]));
     box.appendChild(el('p', 'mid', escapeHtml(S.reason || '') + '<br><b style="color:var(--text)">' + (myWin ? '우리 팀이 이겼어요! 🥳' : '아쉽게 졌어요. 다음엔 꼭!') + '</b>'));
@@ -1054,7 +1059,7 @@
       const team = r.team || r;
       const job = roleDef(r.job);
       const cls = team === 'impostor' ? 'role-imp' : (team === 'neutral' ? 'role-neu' : 'role-crew');
-      const c = el('div', 'pcard' + (team === 'impostor' ? ' imp' : '') + (team === 'neutral' ? ' neu' : '') + (S.winnerId === id ? ' win' : ''));
+      const c = el('div', 'pcard' + (team === 'impostor' ? ' imp' : '') + (team === 'neutral' ? ' neu' : '') + (S.winnerId === id || (S.coWinners || []).includes(id) ? ' win' : ''));
       c.appendChild(av(id, 70));
       const nm = el('div', 'nm'); nm.textContent = nameOf(id);
       c.appendChild(nm);
@@ -1116,11 +1121,12 @@
     if (keys['arrowdown'] || keys['s']) vy += 1;
     const len = Math.hypot(vx, vy);
     if (len > 1) { vx /= len; vy /= len; }
-    const canMove = S && S.phase === 'playing' && inGame() && !Tasks.isOpen() && !panel && !venting && performance.now() > splashUntil && performance.now() > stunUntil;
+    const canMove = S && S.phase === 'playing' && inGame() && !Tasks.isOpen() && !panel && !venting && performance.now() > splashUntil && performance.now() > stunUntil && !stunned();
     me.moving = false;
     if (canMove && len > 0.15) {
-      const sp = GAME.SPEED * dt;
       const ghost = !amAlive();
+      const jb = myJob();
+      const sp = GAME.SPEED * dt * (!ghost && jb && jb.speed ? jb.speed : 1);   // 육상부는 더 빠르다
       const nx = me.x + vx * sp, ny = me.y + vy * sp;
       if (ghost) {
         me.x = Math.max(30, Math.min(MAP.w - 30, nx));
@@ -1449,9 +1455,14 @@
     const tnow = now();
     const closed = closedDoors(S, tnow);
     let vision = isImp() ? GAME.VISION_IMP : GAME.VISION_CREW;
-    if (!isImp() && S.sab && S.sab.kind === 'lights') vision *= 0.35;
+    const vj = myJob();
+    if (!isImp() && vj && vj.vision) vision *= vj.vision;   // 관측병
+    if (!isImp() && S.sab && S.sab.kind === 'lights') vision *= (vj && vj.lightsVision) || 0.35;
     const evNow = S.event && tnow < S.event.until ? S.event : null;
     if (evNow && evNow.kind === 'blizzard') vision *= MAP_EVENTS.blizzard.vision;
+    // 연막탄: 연기 낀 방 안에서는 크루원·중립의 시야가 아주 좁아진다
+    const smoke = S.smoke && S.smoke.until > tnow ? S.smoke : null;
+    if (smoke && alive && !isImp()) { const sr = roomAt(me.x, me.y); if (sr && sr.id === smoke.room) vision = Math.min(vision, 110); }
     const seeAll = !alive;
     const visible = p => seeAll || (dist(me, p) <= vision + 20 && lineOfSight(me, p, closed));
 
@@ -1536,6 +1547,22 @@
         ctx.restore();
       }
     }
+    // 연막 낀 방
+    if (smoke) {
+      MAP.rooms.forEach(r => {
+        if (r.id !== smoke.room) return;
+        shapePath(ctx, r, 0);
+        ctx.fillStyle = 'rgba(170,176,188,' + (0.35 + 0.12 * pulse) + ')';
+        ctx.fill();
+      });
+    }
+    // 덫사냥꾼: 내가 놓은 덫 (나에게만 보임)
+    if (alive && SEC && SEC.traps) {
+      ctx.save();
+      ctx.globalAlpha = 0.65; ctx.font = '34px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      Object.values(SEC.traps).forEach(tp => { if (tp && visible(tp)) ctx.fillText('🪤', tp.x, tp.y); });
+      ctx.restore();
+    }
     // 탈락한 몸
     if (S.bodies) {
       for (const id in S.bodies) {
@@ -1574,6 +1601,10 @@
       ctx.drawImage(ns, snapX(c.x - ns.lw / 2), snapY(ny - 24), ns.width / res, ns.height / res);
     });
     if (venting) drawVent(ctx, MAP.vents.find(v => v.id === venting), true);
+    if (stunned()) {
+      ctx.font = '34px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🪤', me.x, me.y + 14);
+    }
 
     // 시야 (벽에 가려짐)
     if (!seeAll) {

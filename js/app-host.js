@@ -236,7 +236,7 @@ const GAME = {
   BUTTON_RANGE: 120,
   VISION_CREW: 330,
   VISION_IMP: 460,
-  MAX_PLAYERS: 14,
+  MAX_PLAYERS: 20,
   MIN_PLAYERS: 3,
 };
 
@@ -248,7 +248,7 @@ const DEFAULT_SETTINGS = {
   vote: 30,
   confirmEject: true,
   anonymousVotes: false,
-  maxPlayers: 14,
+  maxPlayers: 20,
   map: 'ship',
   neutrals: 1,      // 중립 인원 (6명 이상일 때)
   events: true,     // 맵 이벤트 (운석·해류·눈보라)
@@ -270,6 +270,12 @@ const COLORS = [
   { id: 'navy', name: '남색', hex: '#3949ab' },
   { id: 'gray', name: '회색', hex: '#90a4ae' },
   { id: 'teal', name: '청록', hex: '#00897b' },
+  { id: 'black', name: '검정', hex: '#37474f' },
+  { id: 'mint', name: '민트', hex: '#64ffda' },
+  { id: 'lavender', name: '라벤더', hex: '#b39ddb' },
+  { id: 'peach', name: '살구', hex: '#ffab91' },
+  { id: 'wine', name: '자주', hex: '#880e4f' },
+  { id: 'gold', name: '금색', hex: '#c79100' },
 ];
 function colorHex(id) { const c = COLORS.find(c => c.id === id); return c ? c.hex : '#9e9e9e'; }
 function colorName(id) { const c = COLORS.find(c => c.id === id); return c ? c.name : ''; }
@@ -502,7 +508,7 @@ function roomAt(x, y) {
 // 회의 후 중앙 홀 탁자 주변 자리
 function spawnSlot(i, n) {
   const a = (i / Math.max(1, n)) * Math.PI * 2 - Math.PI / 2;
-  const big = n > 10 ? 1.25 : 1;
+  const big = n > 14 ? 1.45 : n > 10 ? 1.25 : 1;
   return { x: MAP.button.x + Math.cos(a) * 200 * big, y: MAP.button.y + Math.sin(a) * 150 * big };
 }
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
@@ -1495,6 +1501,8 @@ function mapName(id) { return id === 'random' ? '🎲 무작위' : (MAPS[id] ? M
  *   use(api, me, action)        : 방장 엔진에서 능력을 처리. 성공하면 true
  *   onDeath(api, me, killer, opts) : 내가 탈락했을 때 (패시브). opts.bomb 이면 폭탄으로 탈락
  *   onEject(api, me)            : 내가 투표로 추방됐을 때. true 를 돌려주면 게임이 끝난 것
+ *   그 밖의 표시: voteWeight(투표 수), vents(환풍구), quickFix(바로 수리), noKill(탈락시키기 못 씀), sabHalf,
+ *     speed·vision·lightsVision(화면에서 이동 속도·시야 배율), bounty(현상금 목표), coWin(살아 있으면 함께 승리)
  */
 'use strict';
 
@@ -1531,7 +1539,7 @@ function renderJobSettings(box, settings, onChange) {
   det.appendChild(sum);
   const nl = document.createElement('label');
   nl.className = 'setrow';
-  nl.innerHTML = '중립 인원 (6명 이상일 때) <select><option value="0">0명</option><option value="1">1명</option><option value="2">2명</option></select>';
+  nl.innerHTML = '중립 인원 (6명 이상일 때) <select><option value="0">0명</option><option value="1">1명</option><option value="2">2명</option><option value="3">3명</option></select>';
   const sel = nl.querySelector('select');
   sel.value = String(settings.neutrals);
   sel.onchange = () => onChange({ neutrals: Number(sel.value) });
@@ -1790,9 +1798,9 @@ registerRole({
 /* 크루원: 검시관 — 시체를 조사해 단서 얻기 */
 // 범인 색깔 계열 힌트에 쓰는 묶음
 const COLOR_GROUPS = {
-  warm: { name: '따뜻한 색(빨강·주황·노랑·분홍·갈색)', ids: ['red', 'orange', 'yellow', 'pink', 'brown'] },
-  cool: { name: '차가운 색(파랑·초록·하늘·보라·남색·청록·연두)', ids: ['blue', 'green', 'cyan', 'purple', 'navy', 'teal', 'lime'] },
-  plain: { name: '무채색(흰색·회색)', ids: ['white', 'gray'] },
+  warm: { name: '따뜻한 색(빨강·주황·노랑·분홍·갈색·살구·자주·금색)', ids: ['red', 'orange', 'yellow', 'pink', 'brown', 'peach', 'wine', 'gold'] },
+  cool: { name: '차가운 색(파랑·초록·하늘·보라·남색·청록·연두·민트·라벤더)', ids: ['blue', 'green', 'cyan', 'purple', 'navy', 'teal', 'lime', 'mint', 'lavender'] },
+  plain: { name: '무채색(흰색·회색·검정)', ids: ['white', 'gray', 'black'] },
 };
 registerRole({
   id: 'coroner', name: '검시관', icon: '🩻', team: 'crew',
@@ -1915,6 +1923,138 @@ registerRole({
 
 ;
 
+/* ===== js/roles/broadcaster.js ===== */
+/* 크루원: 방송부원 — 어디서나 방송으로 긴급 회의 열기 (게임당 1번) */
+registerRole({
+  id: 'broadcaster', name: '방송부원', icon: '📢', team: 'crew',
+  desc: '어디에 있든 [방송] 버튼으로 긴급 회의를 열 수 있어요. 게임당 1번! (위급한 고장 중이거나 긴급 버튼을 쓸 수 없을 때는 안 돼요)',
+  target: 'none', uses: 1, cooldown: 0, firstCooldown: 15,
+  btn: '📢', label: '방송',
+  use(api, me) { return api.emergency(me); },
+});
+
+;
+
+/* ===== js/roles/watcher.js ===== */
+/* 크루원: 감시자 — 1명에게 감시 표식. 25초 안에 그 사람이 탈락시키기·직업 능력·방해 공작을 쓰면 나에게 알림 */
+const WATCH_SEC = 25;
+registerRole({
+  id: 'watcher', name: '감시자', icon: '👁', team: 'crew',
+  desc: '가까운 사람 1명을 25초 동안 몰래 감시해요. 그동안 그 사람이 누군가를 탈락시키거나, 직업 능력이나 방해 공작을 쓰면 나에게 바로 알려 줘요. 결과는 나에게만 보여요.',
+  target: 'player', cooldown: 35, firstCooldown: 15,
+  btn: '👁', label: '감시',
+  use(api, me, a) {
+    const t = a.target;
+    if (t === me || !api.canReach(me, t, 2)) return false;
+    api.mem.watch[t] = { by: me, until: api.now() + WATCH_SEC * 1000 };
+    api.saveMem();
+    api.note(me, '👁 ' + api.name(t) + '님을 ' + WATCH_SEC + '초 동안 감시해요.');
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/runner.js ===== */
+/* 크루원: 육상부 — 다른 사람보다 빨리 달림 (패시브, 화면에서만 처리) */
+registerRole({
+  id: 'runner', name: '육상부', icon: '🏃', team: 'crew', type: 'passive',
+  speed: 1.3,
+  desc: '다른 친구들보다 1.3배 빨리 달려요. 사건 현장에 제일 먼저 달려가 보세요! (저절로 발동)',
+});
+
+;
+
+/* ===== js/roles/lookout.js ===== */
+/* 크루원: 관측병 — 더 멀리 보고, 정전에도 덜 어두움 (패시브, 화면에서만 처리) */
+registerRole({
+  id: 'lookout', name: '관측병', icon: '🔭', team: 'crew', type: 'passive',
+  vision: 1.35, lightsVision: 0.5,
+  desc: '다른 크루원보다 더 멀리 볼 수 있고, 정전이 되어도 덜 어두워요. (저절로 발동)',
+});
+
+;
+
+/* ===== js/roles/trapper.js ===== */
+/* 배신자: 덫사냥꾼 — 지금 선 자리에 보이지 않는 덫. 밟은 사람은 5초 동안 못 움직임
+ * 덫은 한 사람당 2개까지(3번째를 놓으면 가장 오래된 덫이 사라짐), 회의가 열리면 모두 사라진다.
+ * 밟았는지는 엔진(engine.js)이 0.25초마다 확인한다. 배신자는 걸리지 않는다.
+ */
+const TRAP_STUN_SEC = 5;
+const TRAP_MAX = 2;
+const TRAP_RANGE = 45;
+registerRole({
+  id: 'trapper', name: '덫사냥꾼', icon: '🪤', team: 'impostor',
+  desc: '지금 서 있는 자리에 보이지 않는 덫을 놓아요(2개까지). 덫을 밟은 친구는 5초 동안 움직일 수 없어요. 배신자는 걸리지 않고, 회의가 열리면 덫이 모두 사라져요.',
+  target: 'none', cooldown: 20, firstCooldown: 10,
+  btn: '🪤', label: '덫',
+  use(api, me) {
+    const p = api.pos(me);
+    if (!p || p.v) return false;
+    const mine = api.mem.traps.filter(t => t.by === me);
+    if (mine.length >= TRAP_MAX) api.mem.traps.splice(api.mem.traps.indexOf(mine[0]), 1);
+    api.mem.traps.push({ by: me, x: Math.round(p.x), y: Math.round(p.y) });
+    api.saveMem();
+    api.secret(me, { traps: api.mem.traps.filter(t => t.by === me).map(t => ({ x: t.x, y: t.y })) });
+    api.note(me, '🪤 덫을 놓았어요. 다른 친구가 밟으면 알려 줄게요.');
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/smoker.js ===== */
+/* 배신자: 연막탄병 — 지금 있는 방에 12초 동안 연막. 그 방 안의 크루원·중립은 앞이 거의 안 보임 */
+const SMOKE_SEC = 12;
+registerRole({
+  id: 'smoker', name: '연막탄병', icon: '🌫', team: 'impostor',
+  desc: '지금 있는 방에 연막탄을 터뜨려요. 12초 동안 그 방 안의 친구들은 앞이 거의 안 보여요. 배신자는 연막 속에서도 잘 보여요. (통로에서는 쓸 수 없어요)',
+  target: 'none', cooldown: 35, firstCooldown: 15,
+  btn: '🌫', label: '연막',
+  use(api, me) {
+    const p = api.pos(me);
+    const r = p && !p.v && roomAt(p.x, p.y);
+    if (!r) { api.note(me, '🌫 방 안에서만 연막탄을 쓸 수 있어요.'); return false; }
+    api.HS.smoke = { room: r.id, until: api.now() + SMOKE_SEC * 1000 };
+    return true;
+  },
+});
+
+;
+
+/* ===== js/roles/agitator.js ===== */
+/* 배신자: 선동가 — 회의에서 투표가 2표 (패시브) */
+registerRole({
+  id: 'agitator', name: '선동가', icon: '🗣', team: 'impostor', type: 'passive',
+  voteWeight: 2,
+  desc: '회의에서 내 투표가 2표로 계산돼요. 말솜씨로 친구들을 설득해서 크루원을 추방시켜 보세요! (저절로 발동)',
+});
+
+;
+
+/* ===== js/roles/bounty.js ===== */
+/* 중립: 현상금 사냥꾼 — 목표 1명을 회의에서 추방시키면 혼자 승리
+ * 목표는 게임이 시작될 때 정해진다. 목표가 추방이 아닌 다른 이유로 탈락하거나 나가면 새 목표가 생긴다.
+ * 목표 정하기·승리 판정은 engine.js 가 처리한다 (def.bounty).
+ */
+registerRole({
+  id: 'bounty', name: '현상금 사냥꾼', icon: '🎯', team: 'neutral', type: 'passive',
+  bounty: true, harmful: true,
+  desc: '게임이 시작되면 목표 1명이 정해져요. 그 친구를 회의에서 추방시키면 혼자 승리! 목표가 다른 이유로 탈락하면 새 목표가 생겨요. (저절로 발동)',
+});
+
+;
+
+/* ===== js/roles/survivor.js ===== */
+/* 중립: 생존왕 — 게임이 끝날 때까지 살아 있으면 이긴 팀과 함께 승리 (패시브) */
+registerRole({
+  id: 'survivor', name: '생존왕', icon: '🦎', team: 'neutral', type: 'passive',
+  coWin: true,
+  desc: '어느 팀이 이기든, 게임이 끝날 때 살아 있기만 하면 나도 함께 승리해요! 배신자를 피해 끝까지 살아남으세요. (저절로 발동)',
+});
+
+;
+
 /* ===== js/engine.js ===== */
 /* 게임 판정 엔진: 방장(선생님 화면 또는 방을 만든 학생 태블릿)에서 하나만 돌아갑니다
  *
@@ -1947,7 +2087,7 @@ async function createEngine(base, myId, onChange) {
   let SET = Object.assign({}, DEFAULT_SETTINGS, set0 || {});
   let P = {}, POS = {};
   let TEAM = {}, JOB = {}, TASKS = {}, ABS = {}, KCD = {};
-  let mem = { bomb: null, killedSince: [], lastKillers: [], collected: {}, shields: {}, deaths: {}, silUsed: {} };
+  let mem = { bomb: null, killedSince: [], lastKillers: [], collected: {}, shields: {}, deaths: {}, silUsed: {}, watch: {}, traps: [], bounty: {} };
   let alive = true;
   const unsubs = [];
   if (HS.map) setMap(HS.map);
@@ -1960,6 +2100,7 @@ async function createEngine(base, myId, onChange) {
     mem = Object.assign(mem, (await Net.get(base + '/engine')) || {});
     mem.killedSince = mem.killedSince || []; mem.lastKillers = mem.lastKillers || []; mem.collected = mem.collected || {};
     mem.shields = mem.shields || {}; mem.deaths = mem.deaths || {}; mem.silUsed = mem.silUsed || {};
+    mem.watch = mem.watch || {}; mem.traps = mem.traps || []; mem.bounty = mem.bounty || {};
   }
 
   const changed = () => { if (alive && onChange) onChange(); };
@@ -1985,6 +2126,15 @@ async function createEngine(base, myId, onChange) {
     totalPlayers: () => Object.keys(HS.alive || {}).length,
     kill: (victim, killer, opts) => killPlayer(victim, killer, opts),
     autoReport: (killer, victim) => { if (HS.phase === 'playing') startMeeting('report', killer, victim); },
+    // 어디서나 긴급 회의 (방송부원). 열 수 없으면 알림을 보내고 false
+    emergency: id => {
+      if (HS.phase !== 'playing' || !isAlive(id)) return false;
+      if (HS.sab && SABOTAGE[HS.sab.kind].critical) { note(id, '📢 위급한 고장 중에는 방송할 수 없어요. 먼저 고쳐 주세요!'); return false; }
+      const wait = Math.ceil(((HS.buttonReady || 0) - now()) / 1000);
+      if (wait > 0) { note(id, '📢 ' + wait + '초 뒤에 방송할 수 있어요.'); return false; }
+      startMeeting('emergency', id, null);
+      return true;
+    },
     endGame: (winner, reason, winnerId) => endGame(winner, reason, winnerId),
   };
 
@@ -2050,6 +2200,8 @@ async function createEngine(base, myId, onChange) {
       secret(victim, { killedBy: shown });
       if (!mem.killedSince.includes(killer)) mem.killedSince.push(killer);
     }
+    if (killer && !opts.self && !opts.bomb) watchAlert(killer, '누군가를 탈락시켰어요! 🚨');
+    newBountyFor(victim);
     if (mem.bomb && mem.bomb.holder === victim) clearBomb(); // 폭탄을 든 사람이 다른 이유로 탈락하면 폭탄은 사라진다
     if (HS.disguise) delete HS.disguise[victim];
     saveMem();
@@ -2114,6 +2266,47 @@ async function createEngine(base, myId, onChange) {
     if (t >= ev.until) { HS.event = null; mem.nextEvent = t + gap(); saveMem(); save(); }
   }
 
+  // 감시자: 감시 중인 사람이 수상한 행동을 하면 감시자에게 알림
+  function watchAlert(id, what) {
+    const w = mem.watch[id];
+    if (!w || w.until < now() || !isAlive(w.by) || w.by === id) return;
+    note(w.by, '👁 감시 중인 ' + name(id) + '님이 방금 ' + what);
+  }
+  // 현상금 사냥꾼: 목표가 추방이 아닌 이유로 사라지면 새 목표
+  function newBountyFor(gone) {
+    for (const h in mem.bounty) {
+      if (mem.bounty[h] !== gone || !isAlive(h)) continue;
+      const cand = Object.keys(HS.alive || {}).filter(x => x !== h && x !== gone && isAlive(x));
+      if (!cand.length) { delete mem.bounty[h]; secret(h, { bounty: null }); continue; }
+      const t = cand[Math.floor(Math.random() * cand.length)];
+      mem.bounty[h] = t;
+      secret(h, { bounty: t });
+      note(h, '🎯 목표가 사라져서 새 목표가 생겼어요: ' + name(t) + '님');
+    }
+    saveMem();
+  }
+  // 덫사냥꾼: 덫을 밟은 사람 (배신자는 안 걸림)
+  function tickTraps(t) {
+    if (!mem.traps.length) return;
+    let hit = false;
+    for (let i = mem.traps.length - 1; i >= 0; i--) {
+      const tr = mem.traps[i];
+      const who = Object.keys(HS.alive || {}).find(id => isAlive(id) && TEAM[id] !== 'impostor' && POS[id] && !POS[id].v && dist(POS[id], tr) <= TRAP_RANGE);
+      if (!who) continue;
+      mem.traps.splice(i, 1);
+      hit = true;
+      secret(who, { stun: t + TRAP_STUN_SEC * 1000, note: { t, text: '🪤 덫에 걸렸어요! ' + TRAP_STUN_SEC + '초 동안 움직일 수 없어요.' } });
+      secret(tr.by, { traps: mem.traps.filter(x => x.by === tr.by).map(x => ({ x: x.x, y: x.y })), note: { t, text: '🪤 ' + name(who) + '님이 덫에 걸렸어요!' } });
+      watchAlert(tr.by, '놓아 둔 덫에 ' + name(who) + '님이 걸렸어요!');
+    }
+    if (hit) saveMem();
+  }
+  function clearTraps() {
+    const owners = new Set(mem.traps.map(x => x.by));
+    owners.forEach(o => secret(o, { traps: null }));
+    mem.traps = [];
+  }
+
   function clearBomb() {
     if (!mem.bomb) return;
     secret(mem.bomb.holder, { bomb: null });
@@ -2161,6 +2354,7 @@ async function createEngine(base, myId, onChange) {
       if (def.target === 'player' && POS[id] && POS[id].v) return;
       if (!def.use(api, id, a)) return;
       if (!alive) return;
+      if (def.target !== 'meeting') watchAlert(id, '[' + def.label + '] 능력을 썼어요!');
       setAbility(id, { ready: now() + def.cooldown * 1000, left: ab.left != null ? ab.left - 1 : null });
       if (HS.phase === 'playing' || HS.phase === 'meeting') save();
     } else if (a.type === 'bombPass') {
@@ -2188,6 +2382,7 @@ async function createEngine(base, myId, onChange) {
         if ((HS.doorReady[a.room] || 0) > t || (HS.doorStart || 0) > t) return;
         HS.doors = HS.doors || {};
         HS.doors[a.room] = t + DOOR_CLOSE_SEC * 1000;
+        watchAlert(id, '문을 잠갔어요! 🚨');
         HS.doorReady[a.room] = t + DOOR_COOLDOWN_SEC * 1000;
         save();
         return;
@@ -2195,6 +2390,7 @@ async function createEngine(base, myId, onChange) {
       const info = SABOTAGE[a.kind];
       if (!info || HS.sab || (HS.sabReady || 0) > t) return;
       HS.sab = { kind: a.kind, at: t };
+      watchAlert(id, '방해 공작을 일으켰어요! 🚨');
       if (info.critical) HS.sab.deadline = t + SAB_CRITICAL_SEC * 1000;
       save();
     } else if (a.type === 'fix') {
@@ -2276,6 +2472,9 @@ async function createEngine(base, myId, onChange) {
     mem.nextEvent = 0;
     HS.invis = null;        // 투명도 풀린다
     HS.silenced = null;     // 침묵은 회의마다 새로
+    HS.smoke = null;        // 연막도 걷힌다
+    clearTraps();           // 덫도 사라진다
+    mem.watch = {};         // 감시도 끝
     mem.shields = {};       // 보호막은 다음 회의 전까지만
     clearBomb();            // 폭탄은 터지지 않고 사라진다
     mem.lastKillers = mem.killedSince.slice();   // 탐정은 '지난 회의 이후'를 조사
@@ -2329,6 +2528,9 @@ async function createEngine(base, myId, onChange) {
     if (ejected) {
       const def = roleDef(JOB[ejected]);
       if (def && def.onEject && def.onEject(api, ejected)) return;
+      const hunter = Object.keys(mem.bounty).find(h => mem.bounty[h] === ejected && isAlive(h));
+      if (hunter) { endGame('neutral', '🎯 현상금 사냥꾼 ' + name(hunter) + '님이 목표 ' + name(ejected) + '님을 추방시켜 혼자 승리했어요!', hunter); return; }
+      newBountyFor(ejected);
     }
     if (checkWin()) return;
     resetCooldowns(false);
@@ -2346,8 +2548,12 @@ async function createEngine(base, myId, onChange) {
     const reveal = {};
     Object.keys(TEAM).forEach(id => { reveal[id] = { team: TEAM[id], job: JOB[id] }; });
     HS.reveal = reveal;
-    HS.meeting = null; HS.votes = null; HS.bodies = null; HS.sab = null; HS.doors = null; HS.disguise = null; HS.invis = null; HS.silenced = null; HS.event = null;
+    const co = Object.keys(JOB).filter(id => id !== winnerId && isAlive(id) && roleDef(JOB[id]) && roleDef(JOB[id]).coWin);
+    HS.coWinners = co.length ? co : null;
+    if (co.length) HS.reason = reason + ' (🦎 ' + co.map(name).join(', ') + '님도 끝까지 살아남아 함께 승리!)';
+    HS.meeting = null; HS.votes = null; HS.bodies = null; HS.sab = null; HS.doors = null; HS.disguise = null; HS.invis = null; HS.silenced = null; HS.event = null; HS.smoke = null;
     clearBomb();
+    clearTraps();
     save();
     changed();
   }
@@ -2403,7 +2609,7 @@ async function createEngine(base, myId, onChange) {
     neus.forEach((id, i) => { TEAM[id] = 'neutral'; JOB[id] = neuJobs[i]; });
     crews.forEach((id, i) => { TEAM[id] = 'crew'; JOB[id] = crewJobs[i]; });
 
-    mem = { bomb: null, killedSince: [], lastKillers: [], collected: {}, done: {}, shields: {}, deaths: {}, silUsed: {} };
+    mem = { bomb: null, killedSince: [], lastKillers: [], collected: {}, done: {}, shields: {}, deaths: {}, silUsed: {}, watch: {}, traps: [], bounty: {} };
     const t = now();
     const secret = {};
     const taskN = Math.min(SET.tasks, MAP.stations.length);
@@ -2418,6 +2624,11 @@ async function createEngine(base, myId, onChange) {
       }
       if (TEAM[id] === 'impostor') { KCD[id] = t + 12000; s.kcd = KCD[id]; }
       if (JOB[id] === 'collector') s.goal = collectorGoal(n);
+      if (def && def.bounty) {
+        const cand = ids.filter(x => x !== id);
+        mem.bounty[id] = cand[Math.floor(Math.random() * cand.length)];
+        s.bounty = mem.bounty[id];
+      }
       secret[id] = s;
     });
     Net.set(base + '/secret', secret);
@@ -2449,7 +2660,7 @@ async function createEngine(base, myId, onChange) {
 
   function toLobby() {
     HS = { phase: 'lobby', round: HS.round || 0 };
-    mem = { bomb: null, killedSince: [], lastKillers: [], collected: {}, shields: {}, deaths: {}, silUsed: {} };
+    mem = { bomb: null, killedSince: [], lastKillers: [], collected: {}, shields: {}, deaths: {}, silUsed: {}, watch: {}, traps: [], bounty: {} };
     Net.remove(base + '/secret');
     Net.remove(base + '/engine');
     save();
@@ -2460,6 +2671,7 @@ async function createEngine(base, myId, onChange) {
     if (HS.phase === 'lobby' || HS.phase === 'ended' || !HS.alive || !HS.alive[id]) return;
     HS.alive[id] = false;
     if (mem.bomb && mem.bomb.holder === id) clearBomb();
+    newBountyFor(id);
     if (!checkWin()) save();
   }
   function kick(id) {
@@ -2489,6 +2701,8 @@ async function createEngine(base, myId, onChange) {
         changed();
       }
       tickEvent(t);
+      tickTraps(t);
+      if (HS.phase === 'playing' && HS.smoke && HS.smoke.until <= t) { HS.smoke = null; save(); }
       if (HS.invis) {
         let dirty = false;
         for (const id in HS.invis) if (HS.invis[id] <= t) { delete HS.invis[id]; dirty = true; }

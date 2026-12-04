@@ -10,7 +10,7 @@ const GAME = {
   BUTTON_RANGE: 120,
   VISION_CREW: 330,
   VISION_IMP: 460,
-  MAX_PLAYERS: 14,
+  MAX_PLAYERS: 20,
   MIN_PLAYERS: 3,
 };
 
@@ -22,7 +22,7 @@ const DEFAULT_SETTINGS = {
   vote: 30,
   confirmEject: true,
   anonymousVotes: false,
-  maxPlayers: 14,
+  maxPlayers: 20,
   map: 'ship',
   neutrals: 1,      // 중립 인원 (6명 이상일 때)
   events: true,     // 맵 이벤트 (운석·해류·눈보라)
@@ -44,6 +44,12 @@ const COLORS = [
   { id: 'navy', name: '남색', hex: '#3949ab' },
   { id: 'gray', name: '회색', hex: '#90a4ae' },
   { id: 'teal', name: '청록', hex: '#00897b' },
+  { id: 'black', name: '검정', hex: '#37474f' },
+  { id: 'mint', name: '민트', hex: '#64ffda' },
+  { id: 'lavender', name: '라벤더', hex: '#b39ddb' },
+  { id: 'peach', name: '살구', hex: '#ffab91' },
+  { id: 'wine', name: '자주', hex: '#880e4f' },
+  { id: 'gold', name: '금색', hex: '#c79100' },
 ];
 function colorHex(id) { const c = COLORS.find(c => c.id === id); return c ? c.hex : '#9e9e9e'; }
 function colorName(id) { const c = COLORS.find(c => c.id === id); return c ? c.name : ''; }
@@ -276,7 +282,7 @@ function roomAt(x, y) {
 // 회의 후 중앙 홀 탁자 주변 자리
 function spawnSlot(i, n) {
   const a = (i / Math.max(1, n)) * Math.PI * 2 - Math.PI / 2;
-  const big = n > 10 ? 1.25 : 1;
+  const big = n > 14 ? 1.45 : n > 10 ? 1.25 : 1;
   return { x: MAP.button.x + Math.cos(a) * 200 * big, y: MAP.button.y + Math.sin(a) * 150 * big };
 }
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }

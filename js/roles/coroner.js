@@ -1,9 +1,9 @@
 /* 크루원: 검시관 — 시체를 조사해 단서 얻기 */
 // 범인 색깔 계열 힌트에 쓰는 묶음
 const COLOR_GROUPS = {
-  warm: { name: '따뜻한 색(빨강·주황·노랑·분홍·갈색)', ids: ['red', 'orange', 'yellow', 'pink', 'brown'] },
-  cool: { name: '차가운 색(파랑·초록·하늘·보라·남색·청록·연두)', ids: ['blue', 'green', 'cyan', 'purple', 'navy', 'teal', 'lime'] },
-  plain: { name: '무채색(흰색·회색)', ids: ['white', 'gray'] },
+  warm: { name: '따뜻한 색(빨강·주황·노랑·분홍·갈색·살구·자주·금색)', ids: ['red', 'orange', 'yellow', 'pink', 'brown', 'peach', 'wine', 'gold'] },
+  cool: { name: '차가운 색(파랑·초록·하늘·보라·남색·청록·연두·민트·라벤더)', ids: ['blue', 'green', 'cyan', 'purple', 'navy', 'teal', 'lime', 'mint', 'lavender'] },
+  plain: { name: '무채색(흰색·회색·검정)', ids: ['white', 'gray', 'black'] },
 };
 registerRole({
   id: 'coroner', name: '검시관', icon: '🩻', team: 'crew',
