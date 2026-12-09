@@ -75,7 +75,7 @@ registerQuiz(4, 'eng', [
   ['"aunt"의 뜻은?', '이모(고모, 숙모 등)', '삼촌', '할머니', '사촌'],
   ['"cousin"의 뜻은?', '사촌', '친구', '이웃', '삼촌'],
   ['"tall"의 뜻은?', '키가 큰', '키가 작은', '뚱뚱한', '마른'],
-  ['"short"의 반대말은?', 'tall', 'small', 'big', 'long'],
+  ['"short"의 반대말은?', 'tall', 'small', 'big', 'fast'],
   ['"long"의 반대말은?', 'short', 'tall', 'big', 'fast'],
   ['"fast"의 반대말은?', 'slow', 'fat', 'short', 'small'],
   ['"old"의 반대말(물건)은?', 'new', 'young', 'big', 'tall'],
