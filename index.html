@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#070b18">
 <meta name="mobile-web-app-capable" content="yes">
 <title>우주탐사선</title>
-<link rel="stylesheet" href="css/style.css?v=202612091439">
+<link rel="stylesheet" href="css/style.css?v=202612091542">
 </head>
 <body>
 
@@ -34,15 +34,18 @@
     <h1 class="title">대기실 · 방 번호 <span id="lb-code" class="lb-code"></span></h1>
     <p class="sub"><span id="lb-wait"></span> (<span id="lb-count">0</span>명 탑승)</p>
     <div class="plist" id="lb-list"></div>
-    <div class="map-info"><canvas id="map-preview" width="240" height="160"></canvas><div><div class="hint">이번 판 맵</div><div id="map-name" class="map-name"></div></div></div>
+    <div class="map-info"><canvas id="map-preview" width="240" height="160"></canvas><div><div class="hint">이번 판 맵</div><div id="map-name" class="map-name"></div><div id="mission-name" class="mission-name"></div></div></div>
     <div id="owner-ctrl" class="hidden">
       <div class="owner-set">
         <label>맵 <select id="o-map"><option value="ship">🚀 우주탐사선</option><option value="sea">🐠 해저 연구기지</option><option value="ice">❄️ 얼음 행성 기지</option><option value="volcano">🌋 화산 탐사기지</option><option value="jungle">🌴 정글 유적 탐사대</option><option value="moon">🌕 달 기지</option><option value="random">🎲 무작위</option></select></label>
+        <label>미션 종류 <select id="o-mission"><option value="game">🎮 미니게임</option><option value="quiz">📚 과목 문제</option></select></label>
+        <label id="o-grade-row">학년 <select id="o-grade"><option value="3">3학년</option><option value="4">4학년</option><option value="5">5학년</option><option value="6">6학년</option></select></label>
         <label>이벤트 <select id="o-events"><option value="1">켜기</option><option value="0">끄기</option></select></label>
         <label>배신자 <select id="o-impostors"><option value="1">1명</option><option value="2">2명</option><option value="3">3명</option><option value="4">4명</option></select></label>
         <label>미션 <select id="o-tasks"><option value="3">3개</option><option value="4">4개</option><option value="5">5개</option><option value="6">6개</option></select></label>
         <label>토론 <select id="o-discuss"><option value="30">30초</option><option value="45">45초</option><option value="60">60초</option><option value="90">90초</option></select></label>
       </div>
+      <div id="o-quiz"></div>
       <div id="o-jobs"></div>
       <p class="hint" id="imp-hint"></p>
       <button class="btn full" id="btn-start">🚀 게임 시작</button>
@@ -132,8 +135,8 @@
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-<script>window.APP_VERSION = '202612091439';</script>
+<script>window.APP_VERSION = '202612091542';</script>
 <!-- 게임 코드는 js 폴더의 여러 파일을 tools/bump.js 가 js/app.js 하나로 묶은 것 -->
-<script src="js/app.js?v=202612091439"></script>
+<script src="js/app.js?v=202612091542"></script>
 </body>
 </html>

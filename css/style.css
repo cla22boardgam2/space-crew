@@ -312,3 +312,27 @@ body.host { overflow: auto; user-select: text; }
 /* 폭탄 3초 전: 더 빨리 깜빡이고 커졌다 작아졌다 */
 #bomb-alert.urgent { background: #d50000ee; animation: blink 0.25s infinite, bombPulse 0.25s infinite; }
 @keyframes bombPulse { 50% { transform: translateX(-50%) scale(1.12); } }
+
+/* ===== 과목 문제 미션 ===== */
+.quiz { display: flex; flex-direction: column; gap: 12px; }
+.quiz-tag { align-self: flex-start; background: var(--panel2); border: 2px solid var(--line); border-radius: 99px; padding: 2px 12px; font-weight: 800; font-size: 15px; color: var(--warn); }
+.quiz-q { font-size: 22px; font-weight: 800; line-height: 1.5; word-break: keep-all; }
+.quiz-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.quiz-opt { min-height: 64px; padding: 10px 12px; border-radius: 14px; background: var(--panel2); border: 3px solid var(--line); color: var(--text); font-size: 20px; font-weight: 800; line-height: 1.35; word-break: keep-all; }
+.quiz-opt:not(:disabled):active { border-color: var(--accent); }
+.quiz-opt.right { background: #1b5e20; border-color: var(--good); }
+.quiz-opt.wrong { background: #5a1520; border-color: var(--bad); }
+.quiz-opt:disabled { opacity: 1; }
+.quiz-msg { min-height: 26px; text-align: center; font-size: 18px; font-weight: 800; }
+.quiz-msg.good { color: var(--good); }
+.quiz-msg.bad { color: #ffcdd2; }
+.quiz-wait { text-align: center; font-size: 22px; font-weight: 800; padding: 40px 0; line-height: 1.6; }
+.qfrac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; font-size: .85em; line-height: 1.1; margin: 0 2px; }
+.qfrac span:first-child { border-bottom: 2px solid currentColor; padding: 0 3px; }
+.qfrac span:last-child { padding: 0 3px; }
+.quiz-subj { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 0 0 10px; }
+.quiz-subj-lab { font-weight: 800; color: var(--muted); margin-right: 4px; }
+.quiz-chip { font: inherit; font-size: 16px; font-weight: 800; border: 2px solid var(--line); border-radius: 99px; padding: 5px 12px; background: var(--panel2); color: var(--muted); text-decoration: line-through; }
+.quiz-chip.on { background: var(--warn); border-color: var(--warn); color: #2a2000; text-decoration: none; }
+.mission-name { font-weight: 800; color: var(--warn); margin-top: 4px; }
+@media (max-height: 560px) { .quiz-q { font-size: 19px; } .quiz-opt { min-height: 52px; font-size: 18px; } }

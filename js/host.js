@@ -30,15 +30,19 @@
   await Net.update(base + '/meta', { closed: null, hostAt: Net.now(), owner: hostId, ownerType: 'teacher' });
   Net.onDisconnectSet(base + '/meta/closed', true);
 
-  const E = await createEngine(base, hostId, render);
+  // 엔진이 준비되는 도중(로컬 테스트 모드에서는 바로) 화면 갱신을 부르면 아래 P·HS 가 아직 없어 멈춘다 → 준비가 끝난 뒤부터 그린다(맨 끝에서 한 번 render)
+  let E = null;
+  E = await createEngine(base, hostId, () => { if (E) render(); });
   const P = () => E.players;
   const HS = () => E.state;
   const pname = id => (P()[id] && P()[id].name) || '??';
 
   /* ---------- 설정 폼 ---------- */
-  const SET_KEYS = ['map', 'events', 'impostors', 'killCooldown', 'tasks', 'discuss', 'vote', 'confirmEject', 'anonymousVotes', 'maxPlayers'];
+  const SET_KEYS = ['mission', 'grade', 'map', 'events', 'impostors', 'killCooldown', 'tasks', 'discuss', 'vote', 'confirmEject', 'anonymousVotes', 'maxPlayers'];
   function fillSettings() {
     if (HS().phase === 'lobby') renderJobSettings($('s-jobs'), E.settings, p => E.setSettings(p));
+    renderQuizSettings($('s-quiz'), E.settings, p => E.setSettings(p));
+    $('row-grade').classList.toggle('hidden', E.settings.mission !== 'quiz');
     SET_KEYS.forEach(k => {
       const el = $('s-' + k);
       if (document.activeElement !== el) {
@@ -50,7 +54,7 @@
   SET_KEYS.forEach(k => {
     $('s-' + k).addEventListener('change', e => {
       const el = e.target;
-      let v = el.type === 'checkbox' ? el.checked : (k === 'map' ? el.value : Number(el.value));
+      let v = el.type === 'checkbox' ? el.checked : (k === 'map' || k === 'mission' ? el.value : Number(el.value));
       if (el.type === 'number') {
         v = Math.max(Number(el.min), Math.min(Number(el.max), v || Number(el.min)));
         el.value = v;

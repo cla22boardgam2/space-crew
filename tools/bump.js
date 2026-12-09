@@ -15,12 +15,20 @@ const ROLES = ['core', 'sheriff', 'detective', 'bell', 'bomber', 'morph', 'alien
   'tracker', 'captain', 'coroner', 'signaler', 'mechanic', 'invisible', 'silencer', 'cleaner', 'hacker',
   'broadcaster', 'watcher', 'runner', 'lookout', 'trapper', 'smoker', 'agitator', 'bounty', 'survivor',
   'radar', 'lawyer', 'photographer', 'locksmith', 'firefighter', 'recorder', 'analyst', 'alarm'].map(r => 'js/roles/' + r + '.js');
+// 과목 문제: 공통·수학 출제기는 화면 파일에 넣고, 학년별 문제는 js/quiz-g3.js 처럼 학년마다 따로 묶어 필요할 때만 받는다
+const QUIZ = ['js/quiz/core.js', 'js/quiz/math.js'];
+const SUBJECT_FILES = ['kor', 'soc', 'sci', 'eng'];
 const BUNDLES = {
-  'js/app.js': ['js/config.js', 'js/net.js', 'js/common.js', 'js/sound.js', 'js/maps.js', 'js/tasks.js', ...ROLES, 'js/engine.js', 'js/player.js'],
+  'js/app.js': ['js/config.js', 'js/net.js', 'js/common.js', 'js/sound.js', 'js/maps.js', ...QUIZ, 'js/quiz/play.js', 'js/tasks.js', ...ROLES, 'js/engine.js', 'js/player.js'],
+  // 문제 미리 보기(quiz.html)용
+  'js/app-quiz.js': ['js/common.js', ...QUIZ],
   // 직업 설명서(roles.html)용: 직업 정보만
   'js/app-roles.js': ['js/common.js', ...ROLES],
-  'js/app-host.js': ['js/config.js', 'js/net.js', 'js/common.js', 'js/maps.js', ...ROLES, 'js/engine.js', 'js/host.js'],
+  'js/app-host.js': ['js/config.js', 'js/net.js', 'js/common.js', 'js/maps.js', 'js/quiz/core.js', ...ROLES, 'js/engine.js', 'js/host.js'],
 };
+for (const g of [3, 4, 5, 6]) {
+  BUNDLES['js/quiz-g' + g + '.js'] = SUBJECT_FILES.map(sub => 'js/quiz/bank/g' + g + '-' + sub + '.js').filter(f => fs.existsSync(path.join(root, f)));
+}
 for (const out in BUNDLES) {
   // 원래 파일 대부분이 'use strict' 라서 묶은 파일 전체를 strict 로 둔다
   let code = "'use strict';\n/* 자동으로 만든 파일입니다. 직접 고치지 마세요. 원래 파일을 고친 뒤 node tools/bump.js 를 실행하세요. */\n";
@@ -32,7 +40,7 @@ for (const out in BUNDLES) {
   fs.writeFileSync(path.join(root, out), code);
 }
 
-for (const f of ['index.html', 'host.html', 'roles.html']) {
+for (const f of ['index.html', 'host.html', 'roles.html', 'quiz.html']) {
   const p = path.join(root, f);
   let s = fs.readFileSync(p, 'utf8');
   // css/js 주소에 ?v= 붙이기 (이미 있으면 바꾸기)

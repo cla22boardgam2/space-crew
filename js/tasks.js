@@ -42,6 +42,73 @@ const Tasks = (function () {
   }
 
   const BUILDERS = {
+    /* 과목 문제 (4지선다). 틀리면 정답을 보여 주고 5초 뒤 새 문제. opts.quiz = { settings, name } */
+    quiz(body, done, opts) {
+      const q = opts.quiz || {};
+      const box = h('div', 'quiz');
+      body.appendChild(box);
+      let ticker = null;
+      const stopTick = () => { if (ticker) { clearInterval(ticker); ticker = null; } };
+      cleanups.push(stopTick);
+
+      function waitThen(msgFn, then) {
+        stopTick();
+        const step = () => {
+          const left = QuizPlay.waitLeft();
+          if (left <= 0) { stopTick(); then(); return; }
+          msgFn(Math.ceil(left / 1000));
+        };
+        step();
+        if (QuizPlay.waitLeft() > 0) ticker = setInterval(step, 200);
+      }
+
+      function show() {
+        if (!box.isConnected) return;
+        const x = QuizPlay.current(q.settings);
+        const sub = quizSubject(x.subj) || { icon: '❓', name: '' };
+        box.innerHTML = '';
+        box.appendChild(h('div', 'quiz-tag', sub.icon + ' ' + sub.name));
+        box.appendChild(h('div', 'quiz-q', quizHtml(x.q)));
+        const grid = h('div', 'quiz-opts');
+        const msg = h('div', 'quiz-msg', '');
+        let locked = false;
+        x.options.forEach(opt => {
+          const b = h('button', 'quiz-opt', quizHtml(opt));
+          b.onclick = () => {
+            if (locked) return;
+            locked = true;
+            const ok = opt === x.a;
+            QuizPlay.answered(ok);
+            grid.querySelectorAll('.quiz-opt').forEach(o => { o.disabled = true; });
+            if (ok) {
+              b.classList.add('right');
+              msg.className = 'quiz-msg good';
+              msg.textContent = '정답이에요! 🎉';
+              later(done, 700);
+              return;
+            }
+            b.classList.add('wrong');
+            grid.querySelectorAll('.quiz-opt').forEach(o => { if (o.dataset.a === '1') o.classList.add('right'); });
+            msg.className = 'quiz-msg bad';
+            waitThen(n => { msg.innerHTML = '아쉬워요! 초록색이 정답이에요.<br>' + n + '초 뒤에 새 문제가 나와요'; }, show);
+          };
+          if (opt === x.a) b.dataset.a = '1';
+          grid.appendChild(b);
+        });
+        box.appendChild(grid);
+        box.appendChild(msg);
+      }
+
+      // 방금 틀렸으면 남은 시간만큼 기다린 뒤 문제
+      box.appendChild(h('div', 'quiz-wait', '문제를 불러오는 중…'));
+      Promise.resolve(QuizPlay.prepare(q.settings && q.settings.grade, q.name)).then(() => {
+        if (!overlay || !box.isConnected) return;
+        if (QuizPlay.waitLeft() > 0) {
+          waitThen(n => { box.innerHTML = '<div class="quiz-wait">⏳ 조금 전에 틀렸어요.<br>' + n + '초 뒤에 새 문제가 나와요</div>'; }, show);
+        } else show();
+      });
+    },
+
     /* 같은 색 전선 연결하기 */
     wires(body, done) {
       const cols = ['#e53935', '#1e88e5', '#fdd835', '#43a047'];

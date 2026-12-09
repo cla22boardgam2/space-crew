@@ -109,6 +109,8 @@
   });
   $('o-map').addEventListener('change', e => { if (engine) engine.setSettings({ map: e.target.value }); });
   $('o-events').addEventListener('change', e => { if (engine) engine.setSettings({ events: e.target.value === '1' }); });
+  $('o-mission').addEventListener('change', e => { if (engine) engine.setSettings({ mission: e.target.value }); });
+  $('o-grade').addEventListener('change', e => { if (engine) engine.setSettings({ grade: Number(e.target.value) }); });
   let SETTINGS = Object.assign({}, DEFAULT_SETTINGS);
 
   /* ---------- 참가 ---------- */
@@ -390,9 +392,16 @@
     const mid = SETTINGS.map || 'ship';
     $('map-name').textContent = mapName(mid);
     drawPreview(mid);
+    $('mission-name').textContent = missionLabel(SETTINGS);
+    // 과목 문제 모드면 문제와 내 기록을 미리 받아 둔다
+    if (SETTINGS.mission === 'quiz' && P[pid] && P[pid].name) QuizPlay.prepare(SETTINGS.grade, P[pid].name);
     if (owner && engine) {
       const s = engine.settings;
       renderJobSettings($('o-jobs'), s, p => engine.setSettings(p));
+      renderQuizSettings($('o-quiz'), s, p => engine.setSettings(p));
+      $('o-grade-row').classList.toggle('hidden', s.mission !== 'quiz');
+      if (document.activeElement !== $('o-mission')) $('o-mission').value = s.mission === 'quiz' ? 'quiz' : 'game';
+      if (document.activeElement !== $('o-grade')) $('o-grade').value = String(s.grade || 3);
       if (document.activeElement !== $('o-events')) $('o-events').value = s.events === false ? '0' : '1';
       ['impostors', 'tasks', 'discuss', 'map'].forEach(k => { const e = $('o-' + k); if (document.activeElement !== e) e.value = String(s[k]); });
       const onlineN = ids.filter(id => P[id].online !== false).length;
@@ -504,10 +513,11 @@
     const s = near.station;
     if (!s) return;
     const fake = fakeTasks();
-    Tasks.open(s.type, s.name, () => {
+    const quiz = SETTINGS.mission === 'quiz';
+    Tasks.open(quiz ? 'quiz' : s.type, s.name, () => {
       if (fake) { fakeDone[s.id] = true; renderTaskList(); act('fakeTask', { station: s.id }); }
       else act('task', { station: s.id });
-    }, { fake });
+    }, { fake, quiz: quiz ? { settings: SETTINGS, name: (P[pid] || {}).name || pid } : null });
     stopJoy();
   };
   $('btn-report').onclick = () => { if (canAct() && near.body) act('report', { body: near.body }); };

@@ -31,6 +31,9 @@ const DEFAULT_SETTINGS = {
   neutrals: 1,      // 중립 인원 (6명 이상일 때)
   events: true,     // 맵 이벤트 (운석·해류·눈보라)
   jobs: {},         // 끈 직업: { 직업id: false }
+  mission: 'game',  // 미션 종류: 'game' 미니게임, 'quiz' 과목 문제
+  grade: 3,         // 과목 문제 학년 (3~6)
+  subjectsOff: {},  // 끈 과목: { soc: true }
 };
 
 const COLORS = [
