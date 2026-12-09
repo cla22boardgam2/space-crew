@@ -34,8 +34,8 @@ function registerRole(def) {
 }
 function roleDef(id) { return ROLE_DEFS[id] || null; }
 function rolesOfTeam(team) { return ROLE_ORDER.map(id => ROLE_DEFS[id]).filter(r => r.team === team); }
-// 수집가 목표: 전체 인원의 40%, 소수점은 올림
-function collectorGoal(n) { return Math.ceil(n * 0.4); }
+// 수집가 목표: 전체 인원의 20%, 소수점은 올림, 최소 2개
+function collectorGoal(n) { return Math.max(2, Math.ceil(n * 0.2)); }
 
 // 대기실의 직업 설정 화면 (방장·선생님 공용). settings.jobs 에 꺼진 직업이 { id: false } 로 들어간다
 function renderJobSettings(box, settings, onChange) {

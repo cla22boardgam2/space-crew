@@ -2004,8 +2004,8 @@ function registerRole(def) {
 }
 function roleDef(id) { return ROLE_DEFS[id] || null; }
 function rolesOfTeam(team) { return ROLE_ORDER.map(id => ROLE_DEFS[id]).filter(r => r.team === team); }
-// 수집가 목표: 전체 인원의 40%, 소수점은 올림
-function collectorGoal(n) { return Math.ceil(n * 0.4); }
+// 수집가 목표: 전체 인원의 20%, 소수점은 올림, 최소 2개
+function collectorGoal(n) { return Math.max(2, Math.ceil(n * 0.2)); }
 
 // 대기실의 직업 설정 화면 (방장·선생님 공용). settings.jobs 에 꺼진 직업이 { id: false } 로 들어간다
 function renderJobSettings(box, settings, onChange) {
@@ -2192,11 +2192,11 @@ registerRole({
 
 /* ===== js/roles/collector.js ===== */
 /* 중립: 수집가
- * 시체를 모아요. 전체 인원의 40%(소수점 올림)만큼 모으면 혼자 승리. 모은 시체는 사라져서 신고할 수 없다.
+ * 시체를 모아요. 전체 인원의 20%(소수점 올림, 최소 2개)만큼 모으면 혼자 승리. 모은 시체는 사라져서 신고할 수 없다.
  */
 registerRole({
   id: 'collector', name: '수집가', icon: '🧺', team: 'neutral',
-  desc: '탈락한 친구의 몸을 모아요. 전체 인원의 40%(소수점 올림)만큼 모으면 혼자 승리! 모은 몸은 사라져서 아무도 신고할 수 없어요.',
+  desc: '탈락한 친구의 몸을 모아요. 전체 인원의 20%(소수점 올림, 최소 2개)만큼 모으면 혼자 승리! 모은 몸은 사라져서 아무도 신고할 수 없어요.',
   tip: '다른 친구가 신고하기 전에 빨리 모으세요. 모으는 장면을 들키면 의심받아요.',
   target: 'body', cooldown: 8, firstCooldown: 0,
   btn: '🧺', label: '수집',
